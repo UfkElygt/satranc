@@ -1,0 +1,534 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Chess } from 'chess.js'
+import { StrictMode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Engine, PositionEvaluation } from '../engine/engine'
+import { SettingsProvider } from '../settings/SettingsContext'
+import { AnalysisPage, type AnalysisGameInput } from './AnalysisPage'
+
+type PendingEvalCall = {
+  fen: string
+  depth?: number
+  resolve: (evaluation: PositionEvaluation | null) => void
+}
+
+function createQueuedEvalEngine() {
+  const calls: PendingEvalCall[] = []
+  let activeCall: PendingEvalCall | null = null
+
+  const cancel = vi.fn(() => {
+    if (activeCall) {
+      const pending = activeCall
+      activeCall = null
+      pending.resolve(null)
+    }
+  })
+  const terminate = vi.fn()
+
+  const evaluate = vi.fn((fen: string, opts?: { depth?: number }) => {
+    return new Promise<PositionEvaluation | null>((resolve) => {
+      const entry: PendingEvalCall = { fen, depth: opts?.depth, resolve }
+      calls.push(entry)
+      activeCall = entry
+    })
+  })
+
+  const engine = {
+    evaluate,
+    cancel,
+    terminate,
+  } as unknown as Engine
+
+  return {
+    engine,
+    calls,
+    evaluate,
+    cancel,
+    terminate,
+    lastCall() {
+      const call = calls[calls.length - 1]
+      if (!call) throw new Error('Expected at least one evaluate call')
+      return call
+    },
+  }
+}
+
+function createFoolsMateEvaluations(): Map<string, PositionEvaluation> {
+  const chess = new Chess()
+  const startFen = chess.fen()
+  chess.move('f3')
+  const fenAfterF3 = chess.fen()
+  chess.move('e5')
+  const fenAfterE5 = chess.fen()
+  chess.move('g4')
+  const fenAfterG4 = chess.fen()
+
+  return new Map<string, PositionEvaluation>([
+    [
+      startFen,
+      {
+        score: { type: 'cp', value: 20 },
+        bestMove: { from: 'e2', to: 'e4' },
+      },
+    ],
+    [
+      fenAfterF3,
+      {
+        score: { type: 'cp', value: -60 },
+        bestMove: { from: 'e7', to: 'e5' },
+      },
+    ],
+    [
+      fenAfterE5,
+      {
+        score: { type: 'cp', value: -50 },
+        bestMove: { from: 'd2', to: 'd4' },
+      },
+    ],
+    [
+      fenAfterG4,
+      {
+        score: { type: 'mate', value: -1 },
+        bestMove: { from: 'd8', to: 'h4' },
+      },
+    ],
+  ])
+}
+
+function createMapEngine(evals: Map<string, PositionEvaluation>) {
+  const cancel = vi.fn()
+  const terminate = vi.fn()
+  const evaluate = vi.fn(async (fen: string) => evals.get(fen) ?? null)
+  const engine = {
+    evaluate,
+    cancel,
+    terminate,
+  } as unknown as Engine
+  return { engine, evaluate, cancel, terminate }
+}
+
+function renderAnalysisPage(props: {
+  game?: AnalysisGameInput | null
+  engine?: Engine
+} = {}) {
+  return render(
+    <SettingsProvider>
+      <AnalysisPage game={props.game} engine={props.engine} />
+    </SettingsProvider>,
+  )
+}
+
+describe('AnalysisPage', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('renders Turkish empty state, distinct analysis board id, eval bar, and PGN form', () => {
+    const fake = createQueuedEvalEngine()
+    const { container } = renderAnalysisPage({ engine: fake.engine })
+
+    expect(
+      screen.getByRole('heading', { name: 'Oyun analizi' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Analiz edilecek oyun yok. Bota karşı bir oyun oynayın veya PGN yapıştırın.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Değerlendirme çubuğu' }),
+    ).toHaveTextContent('0.0')
+    expect(
+      screen.getByRole('textbox', { name: 'PGN metni' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'PGN analiz et' }),
+    ).toBeInTheDocument()
+    expect(container.querySelector('#analysis-board-board')).not.toBeNull()
+    expect(container.querySelector('#game-board-board')).toBeNull()
+    expect(fake.evaluate).not.toHaveBeenCalled()
+  })
+
+  it('invalid PGN shows Turkish error and valid PGN clears error and populates annotated moves', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    renderAnalysisPage({ engine: fake.engine })
+
+    // Empty submission -> Geçersiz PGN.
+    await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Geçersiz PGN.')
+    expect(fake.evaluate).not.toHaveBeenCalled()
+
+    // Invalid move text -> Geçersiz PGN.
+    const textarea = screen.getByRole('textbox', { name: 'PGN metni' })
+    await user.type(textarea, '1. e4 e5 2. Qh5 Kf7')
+    await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Geçersiz PGN.')
+
+    // Valid PGN -> clears alert, runs analysis, populates summary and annotated moves
+    await user.clear(textarea)
+    await user.type(textarea, '1. f3 e5 2. g4 Qh4#')
+    await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('table', { name: 'Hamle özeti' }),
+    ).toBeInTheDocument()
+
+    // Default selected ply after completion is ply 1 (1. f3)
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. f3')
+    expect(detail).toHaveTextContent('Hatalı')
+    expect(detail).toHaveTextContent('Daha iyisi: e4')
+
+    const summaryTable = screen.getByRole('table', { name: 'Hamle özeti' })
+    expect(within(summaryTable).getByText('Beyaz')).toBeInTheDocument()
+    expect(within(summaryTable).getByText('Siyah')).toBeInTheDocument()
+    expect(within(summaryTable).getByText('Büyük hata')).toBeInTheDocument()
+  })
+
+  it('steps through plies, shows Büyük hata with Daha iyisi and board SVG arrow, and updates board and eval bar', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    const { container } = renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+
+    const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
+    const detail = screen.getByTestId('analysis-detail')
+
+    // Default ply 1 (1. f3): scoreAfter -60 -> -0.6
+    expect(detail).toHaveTextContent('1. f3')
+    expect(evalBar).toHaveTextContent('-0.6')
+
+    // Navigate to ply 0 via İlk
+    await user.click(screen.getByRole('button', { name: 'İlk' }))
+    expect(detail).toHaveTextContent('Başlangıç konumu')
+    expect(evalBar).toHaveTextContent('+0.2')
+    expect(screen.getByRole('button', { name: 'İlk' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
+    expect(container.querySelector('svg marker')).toBeNull()
+
+    // Click annotated move button for g4 (ply 3: Büyük hata)
+    await user.click(screen.getByRole('button', { name: /g4/ }))
+    expect(detail).toHaveTextContent('2. g4')
+    expect(detail).toHaveTextContent('Büyük hata')
+    expect(detail).toHaveTextContent('Daha iyisi: d4')
+    expect(evalBar).toHaveTextContent('-M1')
+    expect(container.querySelector('svg marker')).not.toBeNull()
+
+    // Highlighted lastMove on g4 square
+    const g4Inner = container.querySelector<HTMLElement>(
+      '[data-square="g4"]',
+    )?.lastElementChild as HTMLElement
+    expect(g4Inner.style.background).toBeTruthy()
+
+    // ArrowLeft ignored when textarea is focused
+    const textarea = screen.getByRole('textbox', { name: 'PGN metni' })
+    textarea.focus()
+    fireEvent.keyDown(textarea, { key: 'ArrowLeft' })
+    expect(detail).toHaveTextContent('2. g4')
+
+    // ArrowRight on window steps to ply 4 (2... Qh4#, En iyi, checkmate 0-1, no arrow)
+    textarea.blur()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('2... Qh4#')
+    expect(detail).toHaveTextContent('En iyi')
+    expect(detail).not.toHaveTextContent('Daha iyisi:')
+    expect(evalBar).toHaveTextContent('0-1')
+    expect(container.querySelector('svg marker')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Son' })).toBeDisabled()
+
+    // Önceki steps back to ply 3 (2. g4)
+    await user.click(screen.getByRole('button', { name: 'Önceki' }))
+    expect(detail).toHaveTextContent('2. g4')
+    expect(container.querySelector('svg marker')).not.toBeNull()
+  })
+
+  it('switching analyzed game cancels previous run', async () => {
+    const fake = createQueuedEvalEngine()
+    const { container, rerender } = render(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{ id: 1, sans: ['e4', 'e5'], orientation: 'white' }}
+          engine={fake.engine}
+        />
+      </SettingsProvider>,
+    )
+
+    expect(
+      screen.getByText('Analiz ediliyor… (0 / 2)'),
+    ).toBeInTheDocument()
+    expect(fake.evaluate).toHaveBeenCalledTimes(1)
+
+    // Switch to a second game with incremented id and black orientation while first is pending
+    rerender(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{ id: 2, sans: ['d4', 'd5'], orientation: 'black' }}
+          engine={fake.engine}
+        />
+      </SettingsProvider>,
+    )
+
+    expect(fake.cancel).toHaveBeenCalledTimes(1)
+    expect(
+      container.querySelector('[data-square]'),
+    ).toHaveAttribute('data-square', 'h1')
+
+    // Resolve evaluations for game 2: startFen, fenAfterD4, fenAfterD5
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {
+        fake.lastCall().resolve({
+          score: { type: 'cp', value: 10 },
+          bestMove: { from: 'd2', to: 'd4' },
+        })
+      })
+    }
+
+    const detail = await screen.findByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. d4')
+    expect(
+      screen.queryByRole('button', { name: /^e4\b/ }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /d5/ })).toBeInTheDocument()
+  })
+
+  it('shows Turkish error alert with Tekrar dene when engine fails and succeeds on retry', async () => {
+    const user = userEvent.setup()
+    const fake = createQueuedEvalEngine()
+    renderAnalysisPage({
+      game: { id: 1, sans: ['e4'] },
+      engine: fake.engine,
+    })
+
+    await act(async () => {
+      fake.lastCall().resolve(null)
+    })
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Analiz tamamlanamadı.')
+    await user.click(within(alert).getByRole('button', { name: 'Tekrar dene' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Analiz ediliyor… (0 / 1)'),
+    ).toBeInTheDocument()
+
+    // Resolve startFen and fenAfterE4
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        fake.lastCall().resolve({
+          score: { type: 'cp', value: 25 },
+          bestMove: { from: 'e2', to: 'e4' },
+        })
+      })
+    }
+
+    expect(await screen.findByTestId('analysis-detail')).toHaveTextContent(
+      '1. e4',
+    )
+  })
+
+  it('manages internal Stockfish worker cleanly under React StrictMode', async () => {
+    class MockBrowserWorker {
+      static instances: MockBrowserWorker[] = []
+      sent: string[] = []
+      terminated = false
+      onmessage: ((e: MessageEvent<string>) => void) | null = null
+
+      constructor(_url: string) {
+        MockBrowserWorker.instances.push(this)
+      }
+
+      postMessage(msg: string) {
+        this.sent.push(msg)
+      }
+
+      terminate() {
+        this.terminated = true
+      }
+
+      emit(data: string) {
+        this.onmessage?.({ data } as MessageEvent<string>)
+      }
+    }
+
+    vi.stubGlobal('Worker', MockBrowserWorker)
+
+    const view = render(
+      <StrictMode>
+        <SettingsProvider>
+          <AnalysisPage game={{ id: 1, sans: ['e4'] }} />
+        </SettingsProvider>
+      </StrictMode>,
+    )
+
+    const activeWorker =
+      MockBrowserWorker.instances[MockBrowserWorker.instances.length - 1]
+    expect(activeWorker).toBeDefined()
+    expect(activeWorker.terminated).toBe(false)
+    expect(activeWorker.sent).toContain('uci')
+
+    // Emit uciok + startFen evaluation, then fenAfterE4 evaluation
+    await act(async () => {
+      activeWorker.emit(
+        'uciok\ninfo depth 10 score cp 20\nbestmove e2e4',
+      )
+    })
+    await act(async () => {
+      activeWorker.emit('info depth 10 score cp -20\nbestmove e7e5')
+    })
+
+    expect(await screen.findByTestId('analysis-detail')).toHaveTextContent(
+      '1. e4',
+    )
+
+    view.unmount()
+    expect(activeWorker.terminated).toBe(true)
+  })
+
+  it('gates ArrowLeft and ArrowRight keyboard navigation on isActive', async () => {
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    const { rerender } = render(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{
+            id: 1,
+            sans: ['f3', 'e5', 'g4', 'Qh4#'],
+            orientation: 'white',
+          }}
+          engine={fake.engine}
+          isActive={false}
+        />
+      </SettingsProvider>,
+    )
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. f3')
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('1. f3')
+
+    rerender(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{
+            id: 1,
+            sans: ['f3', 'e5', 'g4', 'Qh4#'],
+            orientation: 'white',
+          }}
+          engine={fake.engine}
+          isActive={true}
+        />
+      </SettingsProvider>,
+    )
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('1... e5')
+  })
+
+  it('hides colliding bestMove arrow on fenAfter and toggles fenBefore view via Hamle öncesini göster', async () => {
+    const user = userEvent.setup()
+    const chess = new Chess()
+    const startFen = chess.fen()
+    chess.move('e3')
+    const fenAfterE3 = chess.fen()
+    chess.move('e5')
+    const fenAfterE5 = chess.fen()
+
+    const evals = new Map<string, PositionEvaluation>([
+      [
+        startFen,
+        {
+          score: { type: 'cp', value: 40 },
+          bestMove: { from: 'e2', to: 'e4' },
+        },
+      ],
+      [
+        fenAfterE3,
+        {
+          score: { type: 'cp', value: -60 },
+          bestMove: { from: 'e7', to: 'e5' },
+        },
+      ],
+      [
+        fenAfterE5,
+        {
+          score: { type: 'cp', value: -60 },
+          bestMove: { from: 'd2', to: 'd4' },
+        },
+      ],
+    ])
+
+    const fake = createMapEngine(evals)
+    const { container } = renderAnalysisPage({
+      game: { id: 1, sans: ['e3', 'e5'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
+    const detail = screen.getByTestId('analysis-detail')
+
+    // Ply 1 (1. e3 when e2->e4 was best): colliding arrow omitted on fenAfter
+    expect(detail).toHaveTextContent('1. e3')
+    expect(detail).toHaveTextContent('Daha iyisi: e4')
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(container.querySelector('svg marker')).toBeNull()
+    await waitFor(() => {
+      expect(container.querySelector('[data-square="e2"] svg')).toBeNull()
+      expect(container.querySelector('[data-square="e3"] svg')).not.toBeNull()
+    })
+
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Hamle öncesini göster',
+    })
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // Toggle on -> fenBefore with e2 pawn, no lastMove, scoreBefore, and e2->e4 arrow
+    await user.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(evalBar).toHaveTextContent('+0.4')
+    expect(container.querySelector('svg marker')).not.toBeNull()
+    await waitFor(() => {
+      expect(container.querySelector('[data-square="e2"] svg')).not.toBeNull()
+      expect(container.querySelector('[data-square="e3"] svg')).toBeNull()
+    })
+    const e3InnerBefore = container.querySelector<HTMLElement>(
+      '[data-square="e3"]',
+    )?.lastElementChild as HTMLElement
+    expect(e3InnerBefore.style.background).toBe('')
+
+    // Stepping to another move resets showBefore back to false
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(detail).toHaveTextContent('1... e5')
+    await user.click(screen.getByRole('button', { name: 'Önceki' }))
+    expect(detail).toHaveTextContent('1. e3')
+    expect(
+      screen.getByRole('button', { name: 'Hamle öncesini göster' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(container.querySelector('svg marker')).toBeNull()
+  })
+})

@@ -15,12 +15,33 @@ export type EngineMove = {
   promotion?: PromotionPiece
 }
 
-type PendingRequest = {
-  fen: string
-  level: BotLevel
-  goSent: boolean
-  resolve: (move: EngineMove | null) => void
+export type EvalScore =
+  | { type: 'cp'; value: number }
+  | { type: 'mate'; value: number }
+  | { type: 'checkmate'; winner: 'w' | 'b' }
+
+export type PositionEvaluation = {
+  score: EvalScore
+  bestMove: EngineMove | null
 }
+
+type PendingRequest =
+  | {
+      kind: 'bestMove'
+      fen: string
+      level: BotLevel
+      goSent: boolean
+      resolve: (move: EngineMove | null) => void
+    }
+  | {
+      kind: 'evaluate'
+      fen: string
+      depth: number
+      goSent: boolean
+      latestScore: EvalScore | null
+      hasExactScore: boolean
+      resolve: (evaluation: PositionEvaluation | null) => void
+    }
 
 export function createStockfishWorker(): WorkerLike {
   if (typeof Worker === 'undefined') {
@@ -92,6 +113,40 @@ function parseBestMove(line: string): EngineMove | null {
   return { from, to }
 }
 
+function parseEvalScore(
+  line: string,
+  fen: string,
+): { score: EvalScore; isBound: boolean } | null {
+  const match = /\bscore\s+(cp|mate)\s+(-?\d+)/.exec(line)
+  if (!match) {
+    return null
+  }
+  const kind = match[1] as 'cp' | 'mate'
+  const raw = Number.parseInt(match[2], 10)
+  const turn = fen.split(/\s+/)[1] === 'b' ? 'b' : 'w'
+  const isBound = /\b(?:upperbound|lowerbound)\b/.test(line)
+
+  if (kind === 'mate') {
+    if (raw === 0) {
+      return {
+        score: { type: 'checkmate', winner: turn === 'w' ? 'b' : 'w' },
+        isBound,
+      }
+    }
+    const whiteVal = turn === 'b' ? -raw : raw
+    return {
+      score: { type: 'mate', value: whiteVal === 0 ? 0 : whiteVal },
+      isBound,
+    }
+  }
+
+  const whiteVal = turn === 'b' ? -raw : raw
+  return {
+    score: { type: 'cp', value: whiteVal === 0 ? 0 : whiteVal },
+    isBound,
+  }
+}
+
 /**
  * Promise-based wrapper over a Stockfish UCI Web Worker.
  */
@@ -109,6 +164,34 @@ export class Engine {
   }
 
   bestMove(fen: string, level: BotLevel): Promise<EngineMove | null> {
+    return this.enqueueRequest((resolve) => ({
+      kind: 'bestMove',
+      fen,
+      level,
+      goSent: false,
+      resolve,
+    }))
+  }
+
+  evaluate(
+    fen: string,
+    opts?: { depth?: number },
+  ): Promise<PositionEvaluation | null> {
+    const depth = opts?.depth ?? 10
+    return this.enqueueRequest((resolve) => ({
+      kind: 'evaluate',
+      fen,
+      depth,
+      goSent: false,
+      latestScore: null,
+      hasExactScore: false,
+      resolve,
+    }))
+  }
+
+  private enqueueRequest<T>(
+    createRequest: (resolve: (value: T | null) => void) => PendingRequest,
+  ): Promise<T | null> {
     if (this.terminated) {
       return Promise.resolve(null)
     }
@@ -122,12 +205,7 @@ export class Engine {
       this.cancel()
     }
     return new Promise((resolve) => {
-      const request: PendingRequest = {
-        fen,
-        level,
-        goSent: false,
-        resolve,
-      }
+      const request = createRequest(resolve)
       this.pending = request
       if (this.uciReady) {
         this.sendSearch(request)
@@ -206,6 +284,13 @@ export class Engine {
     if (!this.worker) {
       return
     }
+    if (request.kind === 'evaluate') {
+      this.worker.postMessage('setoption name Skill Level value 20')
+      this.worker.postMessage(`position fen ${request.fen}`)
+      this.worker.postMessage(`go depth ${request.depth}`)
+      request.goSent = true
+      return
+    }
     this.worker.postMessage(`setoption name Skill Level value ${request.level.skill}`)
     this.worker.postMessage(`position fen ${request.fen}`)
     if (request.level.depth !== undefined) {
@@ -240,6 +325,28 @@ export class Engine {
       return
     }
 
+    if (line.startsWith('info ')) {
+      if (
+        this.pendingDrops > 0 ||
+        !this.pending ||
+        !this.pending.goSent ||
+        this.pending.kind !== 'evaluate'
+      ) {
+        return
+      }
+      const parsed = parseEvalScore(line, this.pending.fen)
+      if (!parsed) {
+        return
+      }
+      if (!parsed.isBound) {
+        this.pending.hasExactScore = true
+        this.pending.latestScore = parsed.score
+      } else if (!this.pending.hasExactScore) {
+        this.pending.latestScore = parsed.score
+      }
+      return
+    }
+
     if (line === 'bestmove' || line.startsWith('bestmove ')) {
       if (this.pendingDrops > 0) {
         this.pendingDrops -= 1
@@ -250,7 +357,15 @@ export class Engine {
       }
       const request = this.pending
       this.pending = null
-      request.resolve(parseBestMove(line))
+      const move = parseBestMove(line)
+      if (request.kind === 'bestMove') {
+        request.resolve(move)
+      } else {
+        request.resolve({
+          score: request.latestScore ?? { type: 'cp', value: 0 },
+          bestMove: move,
+        })
+      }
     }
   }
 }

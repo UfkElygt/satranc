@@ -51,10 +51,13 @@ function getSquare(container: HTMLElement, sq: string): HTMLElement {
   return el
 }
 
-function renderBotPage(engine?: Engine) {
+function renderBotPage(
+  engine?: Engine,
+  onAnalyze?: (data: { sans: string[]; orientation: 'white' | 'black' }) => void,
+) {
   return render(
     <SettingsProvider>
-      <BotPage engine={engine} />
+      <BotPage engine={engine} onAnalyze={onAnalyze} />
     </SettingsProvider>,
   )
 }
@@ -320,5 +323,83 @@ describe('BotPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText('Bot düşünüyor…')).not.toBeInTheDocument()
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('1. e4 e5')
+  })
+
+  it('enables Oyunu analiz et after moves and passes sans and orientation to onAnalyze', async () => {
+    const user = userEvent.setup()
+    const fake = createFakeEngine()
+    const onAnalyze = vi.fn()
+    const { container } = renderBotPage(fake.engine, onAnalyze)
+
+    const analyzeBtn = screen.getByRole('button', { name: 'Oyunu analiz et' })
+    expect(analyzeBtn).toBeDisabled()
+
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e4'))
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+    })
+
+    expect(
+      screen.getAllByRole('button', { name: 'Oyunu analiz et' }),
+    ).toHaveLength(1)
+    expect(analyzeBtn).toBeEnabled()
+
+    await user.click(analyzeBtn)
+    expect(onAnalyze).toHaveBeenCalledTimes(1)
+    expect(onAnalyze).toHaveBeenLastCalledWith({
+      sans: ['e4', 'e5'],
+      orientation: 'white',
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Siyah' }))
+    await user.click(screen.getByRole('button', { name: 'Yeni oyun' }))
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'd2', to: 'd4' })
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Oyunu analiz et' }))
+    expect(onAnalyze).toHaveBeenCalledTimes(2)
+    expect(onAnalyze).toHaveBeenLastCalledWith({
+      sans: ['d4'],
+      orientation: 'black',
+    })
+  })
+
+  it('renders single Oyunu analiz et inside result banner on checkmate', async () => {
+    const user = userEvent.setup()
+    const fake = createFakeEngine()
+    const onAnalyze = vi.fn()
+    const { container } = renderBotPage(fake.engine, onAnalyze)
+
+    // Fool's mate: 1. f3 e5 2. g4 Qh4#
+    await user.click(getSquare(container, 'f2'))
+    await user.click(getSquare(container, 'f3'))
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+    })
+
+    await user.click(getSquare(container, 'g2'))
+    await user.click(getSquare(container, 'g4'))
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'd8', to: 'h4' })
+    })
+
+    const allAnalyzeBtns = screen.getAllByRole('button', {
+      name: 'Oyunu analiz et',
+    })
+    expect(allAnalyzeBtns).toHaveLength(1)
+
+    const banner = screen.getByRole('region', { name: 'Oyun sonucu' })
+    const bannerAnalyzeBtn = within(banner).getByRole('button', {
+      name: 'Oyunu analiz et',
+    })
+    await user.click(bannerAnalyzeBtn)
+
+    expect(onAnalyze).toHaveBeenCalledTimes(1)
+    expect(onAnalyze).toHaveBeenCalledWith({
+      sans: ['f3', 'e5', 'g4', 'Qh4#'],
+      orientation: 'white',
+    })
   })
 })

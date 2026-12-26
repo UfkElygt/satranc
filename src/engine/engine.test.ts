@@ -297,4 +297,156 @@ describe('Engine', () => {
     expect(onError).toHaveBeenNthCalledWith(1, errEvt)
     expect(onError).toHaveBeenNthCalledWith(2, msgErrEvt)
   })
+
+  it('evaluate resets Skill Level to 20 and parses cp score + bestMove on white turn', async () => {
+    const worker = new FakeWorker()
+    const engine = new Engine(() => worker)
+
+    worker.emit('uciok')
+    const botPromise = engine.bestMove(START_FEN, BOT_LEVELS[0])
+    worker.emit('bestmove e2e4')
+    await expect(botPromise).resolves.toEqual({ from: 'e2', to: 'e4' })
+
+    worker.sent = []
+    const evalPromise = engine.evaluate(START_FEN)
+    expect(worker.sent).toEqual([
+      'setoption name Skill Level value 20',
+      `position fen ${START_FEN}`,
+      'go depth 10',
+    ])
+
+    worker.emit('info depth 1 nodes 20 score cp 15 pv e2e4')
+    worker.emit('info depth 10 seldepth 14 multipv 1 score cp 42 upperbound nodes 1200 pv d2d4')
+    worker.emit('info depth 10 seldepth 14 multipv 1 score cp 35 nodes 1500 pv e2e4')
+    worker.emit('info depth 11 seldepth 14 multipv 1 score cp 99 lowerbound nodes 1600 pv d2d4')
+    worker.emit('bestmove e2e4 ponder e7e5')
+
+    await expect(evalPromise).resolves.toEqual({
+      score: { type: 'cp', value: 35 },
+      bestMove: { from: 'e2', to: 'e4' },
+    })
+
+    worker.sent = []
+    const customDepthPromise = engine.evaluate(START_FEN, { depth: 12 })
+    expect(worker.sent).toEqual([
+      'setoption name Skill Level value 20',
+      `position fen ${START_FEN}`,
+      'go depth 12',
+    ])
+    worker.emit('bestmove (none)')
+    await expect(customDepthPromise).resolves.toEqual({
+      score: { type: 'cp', value: 0 },
+      bestMove: null,
+    })
+  })
+
+  it('normalizes score to white perspective on black turn', async () => {
+    const worker = new FakeWorker()
+    const engine = new Engine(() => worker)
+    const blackFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+
+    worker.emit('uciok')
+
+    const cpPromise = engine.evaluate(blackFen)
+    worker.emit('info depth 10 score cp -150 pv e7e5')
+    worker.emit('bestmove e7e5')
+    await expect(cpPromise).resolves.toEqual({
+      score: { type: 'cp', value: 150 },
+      bestMove: { from: 'e7', to: 'e5' },
+    })
+
+    const matePromise = engine.evaluate(blackFen)
+    worker.emit('info depth 10 score mate 2 pv d8h4')
+    worker.emit('bestmove d8h4')
+    await expect(matePromise).resolves.toEqual({
+      score: { type: 'mate', value: -2 },
+      bestMove: { from: 'd8', to: 'h4' },
+    })
+
+    const zeroPromise = engine.evaluate(blackFen)
+    worker.emit('info depth 10 score cp 0 pv e7e5')
+    worker.emit('bestmove e7e5')
+    const zeroResult = await zeroPromise
+    expect(zeroResult?.score).toEqual({ type: 'cp', value: 0 })
+    if (zeroResult?.score.type === 'cp') {
+      expect(Object.is(zeroResult.score.value, 0)).toBe(true)
+    }
+
+    const mateZeroWhite = engine.evaluate(START_FEN)
+    worker.emit('info depth 10 score mate 0')
+    worker.emit('bestmove (none)')
+    await expect(mateZeroWhite).resolves.toEqual({
+      score: { type: 'checkmate', winner: 'b' },
+      bestMove: null,
+    })
+  })
+
+  it('evaluate cancellation and stale bestmove discard', async () => {
+    const worker = new FakeWorker()
+    const engine = new Engine(() => worker)
+    const fenB = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+
+    worker.emit('uciok')
+
+    const promiseA = engine.evaluate(START_FEN)
+    engine.cancel()
+    expect(worker.sent).toContain('stop')
+
+    const promiseB = engine.evaluate(fenB)
+
+    // Stale info and bestmove from cancelled request A must not leak into request B
+    worker.emit('info depth 10 score cp 999 pv a2a3')
+    worker.emit('bestmove a2a3')
+
+    // Valid info and bestmove for request B
+    worker.emit('info depth 10 score cp 25 pv c7c5')
+    worker.emit('bestmove c7c5')
+
+    await expect(promiseA).resolves.toBeNull()
+    await expect(promiseB).resolves.toEqual({
+      score: { type: 'cp', value: -25 },
+      bestMove: { from: 'c7', to: 'c5' },
+    })
+
+    // Overlapping evaluate auto-cancels the active evaluate
+    const overlapA = engine.evaluate(START_FEN)
+    const overlapB = engine.evaluate(fenB)
+    worker.emit('info depth 10 score cp 100')
+    worker.emit('bestmove a2a3')
+    worker.emit('info depth 10 score cp 30')
+    worker.emit('bestmove d7d5')
+    await expect(overlapA).resolves.toBeNull()
+    await expect(overlapB).resolves.toEqual({
+      score: { type: 'cp', value: -30 },
+      bestMove: { from: 'd7', to: 'd5' },
+    })
+  })
+
+  it('evaluate resolves null on worker error and terminate', async () => {
+    const workers: FakeWorker[] = []
+    const engine = new Engine(() => {
+      const w = new FakeWorker()
+      workers.push(w)
+      return w
+    })
+
+    workers[0].emit('uciok')
+    const errPromise = engine.evaluate(START_FEN)
+    workers[0].emitError(new Error('crash'))
+    await expect(errPromise).resolves.toBeNull()
+
+    const retryPromise = engine.evaluate(START_FEN)
+    workers[1].emit('uciok')
+    workers[1].emit('info depth 10 score cp 12')
+    workers[1].emit('bestmove e2e4')
+    await expect(retryPromise).resolves.toEqual({
+      score: { type: 'cp', value: 12 },
+      bestMove: { from: 'e2', to: 'e4' },
+    })
+
+    const termPromise = engine.evaluate(START_FEN)
+    engine.terminate()
+    await expect(termPromise).resolves.toBeNull()
+    await expect(engine.evaluate(START_FEN)).resolves.toBeNull()
+  })
 })
