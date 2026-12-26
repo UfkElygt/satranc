@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import App from './App'
@@ -18,8 +18,13 @@ describe('App shell', () => {
       'aria-current',
       'page',
     )
-    expect(screen.getByRole('heading', { name: 'Bot' })).toBeInTheDocument()
-    expect(screen.getByText('Yakında')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Bota karşı oyna' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Yeni başlayan' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
   })
 
   it('unbuilt section shows Yakında', async () => {
@@ -41,5 +46,20 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Ayarlar' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Tahta teması' })).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
+  })
+
+  it('theme change in Ayarlar reflects on Bot board', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    const themeGroup = screen.getByRole('group', { name: 'Tahta teması' })
+    await user.click(within(themeGroup).getByRole('button', { name: 'Mavi' }))
+    await user.click(screen.getByRole('button', { name: 'Bot' }))
+
+    const a8Square = container.querySelector('[data-square="a8"]')
+    expect(a8Square).not.toBeNull()
+    expect(a8Square).toHaveStyle({ backgroundColor: '#dee3e6' })
   })
 })

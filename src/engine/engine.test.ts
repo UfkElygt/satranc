@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Engine, type WorkerLike } from './engine'
+import { createStockfishWorker, Engine, type WorkerLike } from './engine'
 import { BOT_LEVELS } from './levels'
 
 class FakeWorker implements WorkerLike {
@@ -190,5 +190,15 @@ describe('Engine', () => {
 
     const promiseAfter = engine.bestMove(START_FEN, BOT_LEVELS[1])
     await expect(promiseAfter).resolves.toBeNull()
+  })
+
+  it('createStockfishWorker returns a safe no-op worker when Worker is undefined', () => {
+    expect(typeof Worker).toBe('undefined')
+    const worker = createStockfishWorker()
+    const handler = () => {}
+    worker.onmessage = handler
+    expect(worker.onmessage).toBe(handler)
+    expect(() => worker.postMessage('uci')).not.toThrow()
+    expect(() => worker.terminate()).not.toThrow()
   })
 })

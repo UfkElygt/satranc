@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Sidebar, type Section } from './components/Sidebar'
+import { BotPage } from './pages/BotPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SECTIONS } from './sections'
 import { SettingsProvider } from './settings/SettingsContext'
@@ -23,7 +24,9 @@ export default function App() {
     <SettingsProvider>
       <div className="app-shell">
         <Sidebar active={active} onSelect={setActive} />
-        {active === 'ayarlar' ? (
+        {active === 'bot' ? (
+          <BotPage />
+        ) : active === 'ayarlar' ? (
           <SettingsPage />
         ) : (
           <PlaceholderSection section={active} />

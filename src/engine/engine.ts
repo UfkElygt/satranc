@@ -22,6 +22,19 @@ type PendingRequest = {
 }
 
 export function createStockfishWorker(): WorkerLike {
+  if (typeof Worker === 'undefined') {
+    let onmessage: ((e: { data: string }) => void) | null = null
+    return {
+      postMessage: () => {},
+      get onmessage() {
+        return onmessage
+      },
+      set onmessage(handler) {
+        onmessage = handler
+      },
+      terminate: () => {},
+    }
+  }
   const worker = new Worker(
     `${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`,
   )
