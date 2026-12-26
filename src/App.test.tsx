@@ -33,4 +33,13 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Bulmacalar' })).toBeInTheDocument()
     expect(screen.getByText(/Yakında/)).toBeInTheDocument()
   })
+
+  it('navigates to Ayarlar settings page', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    expect(screen.getByRole('heading', { name: 'Ayarlar' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Tahta teması' })).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
+  })
 })

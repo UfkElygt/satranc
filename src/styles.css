@@ -120,6 +120,109 @@ button {
   color: #b5b2ad;
 }
 
+.board-container {
+  width: min(100%, 560px);
+  aspect-ratio: 1 / 1;
+}
+
+.settings-panel {
+  gap: 16px;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.settings-group {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-group-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #b5b2ad;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  background-color: #262421;
+  cursor: pointer;
+  text-align: left;
+}
+
+.swatch-btn:hover {
+  background-color: #3a3834;
+}
+
+.swatch-btn--selected {
+  outline: 2px solid #e8e6e3;
+}
+
+.theme-swatch {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid #3e3c38;
+}
+
+.theme-swatch-half {
+  width: 50%;
+  height: 100%;
+}
+
+.highlight-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  border: 1px solid #3e3c38;
+}
+
+.swatch-name {
+  font-size: 0.875rem;
+}
+
+.settings-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.settings-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: #739552;
+  cursor: pointer;
+}
+
 @media (max-width: 899px) {
   .app-shell {
     grid-template-columns: 1fr;

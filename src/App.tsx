@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Sidebar, type Section } from './components/Sidebar'
+import { SettingsPage } from './pages/SettingsPage'
 import { SECTIONS } from './sections'
+import { SettingsProvider } from './settings/SettingsContext'
 
 function PlaceholderSection({ section }: { section: Section }) {
   const label = SECTIONS.find((s) => s.id === section)?.label ?? section
@@ -18,9 +20,15 @@ export default function App() {
   const [active, setActive] = useState<Section>('bot')
 
   return (
-    <div className="app-shell">
-      <Sidebar active={active} onSelect={setActive} />
-      <PlaceholderSection section={active} />
-    </div>
+    <SettingsProvider>
+      <div className="app-shell">
+        <Sidebar active={active} onSelect={setActive} />
+        {active === 'ayarlar' ? (
+          <SettingsPage />
+        ) : (
+          <PlaceholderSection section={active} />
+        )}
+      </div>
+    </SettingsProvider>
   )
 }
