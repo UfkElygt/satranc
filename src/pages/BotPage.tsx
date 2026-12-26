@@ -57,10 +57,12 @@ export function BotPage({ engine }: BotPageProps) {
     thinking,
     result,
     hint,
+    error,
     play,
     newGame,
     undo,
     showHint,
+    retryBotMove,
   } = useBotGame(activeEngine)
 
   const [selectedLevelId, setSelectedLevelId] = useState<string>(
@@ -179,6 +181,19 @@ export function BotPage({ engine }: BotPageProps) {
           <p className="bot-thinking" role="status">
             Bot düşünüyor…
           </p>
+        ) : null}
+
+        {error ? (
+          <div className="bot-error-banner" role="alert">
+            <p className="bot-error-text">{error}</p>
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={retryBotMove}
+            >
+              Tekrar dene
+            </button>
+          </div>
         ) : null}
 
         {result.over ? (

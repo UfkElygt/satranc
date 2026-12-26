@@ -9,6 +9,7 @@ type PendingCall = {
   fen: string
   level: BotLevel
   resolve: (move: EngineMove | null) => void
+  reject: (err?: unknown) => void
 }
 
 function createFakeEngine() {
@@ -17,8 +18,8 @@ function createFakeEngine() {
   const terminate = vi.fn()
 
   const bestMove = vi.fn((fen: string, level: BotLevel) => {
-    return new Promise<EngineMove | null>((resolve) => {
-      calls.push({ fen, level, resolve })
+    return new Promise<EngineMove | null>((resolve, reject) => {
+      calls.push({ fen, level, resolve, reject })
     })
   })
 
@@ -480,5 +481,117 @@ describe('useBotGame', () => {
       fake.lastCall().resolve({ from: 'a7', to: 'b8', promotion: 'q' })
     })
     expect(result.current.sans[result.current.sans.length - 1]).toBe('axb8=Q')
+  })
+
+  it('sets error when engine resolves null, rejects, or returns an illegal move, and recovers via retryBotMove', async () => {
+    const fake = createFakeEngine()
+    const { result } = renderHook(() => useBotGame(fake.engine))
+
+    expect(result.current.error).toBeNull()
+
+    act(() => {
+      expect(result.current.play({ from: 'e2', to: 'e4' })).toBe(true)
+    })
+    const postPlayerFen = result.current.fen
+
+    // 1. Engine resolves null
+    await act(async () => {
+      fake.lastCall().resolve(null)
+    })
+    expect(result.current.thinking).toBe(false)
+    expect(result.current.error).toBe('Bot hamlesi hesaplanamadı.')
+    expect(result.current.sans).toEqual(['e4'])
+
+    // Retry clears error and re-queries engine
+    act(() => {
+      result.current.retryBotMove()
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.thinking).toBe(true)
+    expect(fake.bestMove).toHaveBeenCalledTimes(2)
+    expect(fake.lastCall().fen).toBe(postPlayerFen)
+
+    // 2. Engine rejects
+    await act(async () => {
+      fake.lastCall().reject(new Error('worker error'))
+    })
+    expect(result.current.thinking).toBe(false)
+    expect(result.current.error).toBe('Bot hamlesi hesaplanamadı.')
+
+    // Retry again
+    act(() => {
+      result.current.retryBotMove()
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.thinking).toBe(true)
+    expect(fake.bestMove).toHaveBeenCalledTimes(3)
+
+    // 3. Engine returns illegal move for black
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e2', to: 'e4' })
+    })
+    expect(result.current.thinking).toBe(false)
+    expect(result.current.error).toBe('Bot hamlesi hesaplanamadı.')
+
+    // 4. Retry succeeds with legal move
+    act(() => {
+      result.current.retryBotMove()
+    })
+    expect(fake.bestMove).toHaveBeenCalledTimes(4)
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+    })
+    expect(result.current.thinking).toBe(false)
+    expect(result.current.error).toBeNull()
+    expect(result.current.sans).toEqual(['e4', 'e5'])
+  })
+
+  it('clears error on undo and newGame, ignores retryBotMove on player turn, and cancels on unmount', async () => {
+    const fake = createFakeEngine()
+    const { result, unmount } = renderHook(() => useBotGame(fake.engine))
+
+    // No-op on player's turn
+    act(() => {
+      result.current.retryBotMove()
+    })
+    expect(fake.bestMove).not.toHaveBeenCalled()
+
+    // Error cleared by undo
+    act(() => {
+      result.current.play({ from: 'e2', to: 'e4' })
+    })
+    await act(async () => {
+      fake.lastCall().resolve(null)
+    })
+    expect(result.current.error).toBe('Bot hamlesi hesaplanamadı.')
+
+    act(() => {
+      result.current.undo()
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.fen).toBe(DEFAULT_POSITION)
+
+    // Error cleared by newGame
+    act(() => {
+      result.current.play({ from: 'd2', to: 'd4' })
+    })
+    await act(async () => {
+      fake.lastCall().resolve(null)
+    })
+    expect(result.current.error).toBe('Bot hamlesi hesaplanamadı.')
+
+    act(() => {
+      result.current.newGame({ color: 'w', levelId: 'kolay' })
+    })
+    expect(result.current.error).toBeNull()
+    expect(result.current.fen).toBe(DEFAULT_POSITION)
+
+    // In-flight request cancelled cleanly on unmount
+    act(() => {
+      result.current.play({ from: 'e2', to: 'e4' })
+    })
+    expect(result.current.thinking).toBe(true)
+    unmount()
+    expect(fake.cancel).toHaveBeenCalledTimes(1)
   })
 })

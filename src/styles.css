@@ -397,6 +397,22 @@ button {
   color: #b5b2ad;
 }
 
+.bot-error-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background-color: #262421;
+  border: 1px solid #8b3a3a;
+  border-radius: 4px;
+}
+
+.bot-error-text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #e8e6e3;
+}
+
 .bot-result-banner {
   display: flex;
   flex-direction: column;
@@ -427,10 +443,10 @@ button {
     right: 0;
     bottom: 0;
     z-index: 10;
-    height: 56px;
+    min-height: 56px;
     flex-direction: row;
     align-items: center;
-    padding: 0 4px;
+    padding: 4px;
     gap: 0;
     border-right: none;
     border-top: 1px solid #3e3c38;
@@ -442,16 +458,19 @@ button {
 
   .sidebar-items {
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-around;
+    align-items: center;
     width: 100%;
     gap: 2px;
   }
 
   .sidebar-btn {
+    width: auto;
+    flex: 0 1 auto;
     justify-content: center;
-    padding: 8px 2px;
-    font-size: 0.75rem;
-    min-width: 0;
+    padding: 8px 4px;
+    font-size: 0.7rem;
     white-space: nowrap;
   }
 

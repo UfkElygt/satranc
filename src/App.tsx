@@ -24,9 +24,13 @@ export default function App() {
     <SettingsProvider>
       <div className="app-shell">
         <Sidebar active={active} onSelect={setActive} />
-        {active === 'bot' ? (
+        <div
+          style={{ display: active === 'bot' ? 'contents' : 'none' }}
+          hidden={active !== 'bot'}
+        >
           <BotPage />
-        ) : active === 'ayarlar' ? (
+        </div>
+        {active === 'bot' ? null : active === 'ayarlar' ? (
           <SettingsPage />
         ) : (
           <PlaceholderSection section={active} />

@@ -1,7 +1,7 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BoardMove } from '../components/Board'
-import type { Engine } from '../engine/engine'
+import type { Engine, EngineMove } from '../engine/engine'
 import { BOT_LEVELS, type BotLevel } from '../engine/levels'
 import { gameResult, type GameResult } from './result'
 
@@ -26,10 +26,12 @@ export type UseBotGameResult = {
   thinking: boolean
   result: GameResult
   hint: [string, string] | null
+  error: string | null
   play: (m: BoardMove) => boolean
   newGame: (opts: NewGameOptions) => void
   undo: () => void
   showHint: () => void
+  retryBotMove: () => void
 }
 
 type BotGameSnapshot = {
@@ -41,6 +43,7 @@ type BotGameSnapshot = {
   thinking: boolean
   result: GameResult
   hint: [string, string] | null
+  error: string | null
 }
 
 export function useBotGame(engine: Engine): UseBotGameResult {
@@ -50,6 +53,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
   const thinkingRef = useRef(false)
   const hintRef = useRef<[string, string] | null>(null)
   const hintPendingRef = useRef(false)
+  const errorRef = useRef<string | null>(null)
   const requestIdRef = useRef(0)
   const mountedRef = useRef(true)
 
@@ -62,6 +66,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
     thinking: false,
     result: { over: false, text: '' },
     hint: null,
+    error: null,
   }))
 
   useEffect(() => {
@@ -69,8 +74,13 @@ export function useBotGame(engine: Engine): UseBotGameResult {
     return () => {
       mountedRef.current = false
       requestIdRef.current += 1
+      if (thinkingRef.current || hintPendingRef.current) {
+        thinkingRef.current = false
+        hintPendingRef.current = false
+        engine.cancel()
+      }
     }
-  }, [])
+  }, [engine])
 
   const getChess = useCallback((): Chess => {
     if (!chessRef.current) {
@@ -93,40 +103,55 @@ export function useBotGame(engine: Engine): UseBotGameResult {
       thinking: thinkingRef.current,
       result: gameResult(chess),
       hint: hintRef.current,
+      error: errorRef.current,
     })
   }, [getChess])
 
   const requestBotMove = useCallback(
     (reqId: number, reqFen: string, botLevel: BotLevel) => {
-      void engine
-        .bestMove(reqFen, botLevel)
+      errorRef.current = null
+      thinkingRef.current = true
+      syncState()
+
+      let movePromise: Promise<EngineMove | null>
+      try {
+        movePromise = engine.bestMove(reqFen, botLevel)
+      } catch {
+        movePromise = Promise.resolve(null)
+      }
+
+      void movePromise
+        .then(
+          (move) => move,
+          () => null,
+        )
         .then((move) => {
           if (!mountedRef.current || requestIdRef.current !== reqId) {
             return
           }
           const chess = getChess()
           if (chess.fen() !== reqFen) {
+            thinkingRef.current = false
+            syncState()
             return
           }
           thinkingRef.current = false
+          let applied = false
           if (move) {
             try {
-              chess.move({
+              const moved = chess.move({
                 from: move.from,
                 to: move.to,
                 promotion: move.promotion,
               })
+              applied = Boolean(moved)
             } catch {
-              // Ignore invalid engine move
+              applied = false
             }
           }
-          syncState()
-        })
-        .catch(() => {
-          if (!mountedRef.current || requestIdRef.current !== reqId) {
-            return
+          if (!applied && !gameResult(chess).over) {
+            errorRef.current = 'Bot hamlesi hesaplanamadı.'
           }
-          thinkingRef.current = false
           syncState()
         })
     },
@@ -164,6 +189,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
         engine.cancel()
       }
       hintRef.current = null
+      errorRef.current = null
 
       const postResult = gameResult(chess)
       const reqId = ++requestIdRef.current
@@ -174,9 +200,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
         return true
       }
 
-      thinkingRef.current = true
       const postFen = chess.fen()
-      syncState()
       requestBotMove(reqId, postFen, levelRef.current)
       return true
     },
@@ -185,11 +209,13 @@ export function useBotGame(engine: Engine): UseBotGameResult {
 
   const newGame = useCallback(
     (opts: NewGameOptions) => {
+      const reqId = ++requestIdRef.current
       if (thinkingRef.current || hintPendingRef.current) {
         engine.cancel()
       }
       hintPendingRef.current = false
       hintRef.current = null
+      errorRef.current = null
 
       const nextColor: 'w' | 'b' =
         opts.color === 'random'
@@ -207,12 +233,8 @@ export function useBotGame(engine: Engine): UseBotGameResult {
       playerColorRef.current = nextColor
       levelRef.current = nextLevel
 
-      const reqId = ++requestIdRef.current
-
       if (nextColor === 'b') {
-        thinkingRef.current = true
         const startFen = freshChess.fen()
-        syncState()
         requestBotMove(reqId, startFen, nextLevel)
       } else {
         thinkingRef.current = false
@@ -232,6 +254,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
 
     requestIdRef.current += 1
     hintRef.current = null
+    errorRef.current = null
 
     if (thinkingRef.current) {
       thinkingRef.current = false
@@ -298,6 +321,19 @@ export function useBotGame(engine: Engine): UseBotGameResult {
       })
   }, [engine, getChess, syncState])
 
+  const retryBotMove = useCallback(() => {
+    const chess = getChess()
+    if (
+      thinkingRef.current ||
+      gameResult(chess).over ||
+      chess.turn() === playerColorRef.current
+    ) {
+      return
+    }
+    const reqId = ++requestIdRef.current
+    requestBotMove(reqId, chess.fen(), levelRef.current)
+  }, [getChess, requestBotMove])
+
   return {
     fen: snapshot.fen,
     sans: snapshot.sans,
@@ -307,9 +343,11 @@ export function useBotGame(engine: Engine): UseBotGameResult {
     thinking: snapshot.thinking,
     result: snapshot.result,
     hint: snapshot.hint,
+    error: snapshot.error,
     play,
     newGame,
     undo,
     showHint,
+    retryBotMove,
   }
 }

@@ -62,4 +62,55 @@ describe('App shell', () => {
     expect(a8Square).not.toBeNull()
     expect(a8Square).toHaveStyle({ backgroundColor: '#dee3e6' })
   })
+
+  it('preserves active bot game board position and move list across tab switches', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const { container } = render(<App />)
+
+    const e2Before = container.querySelector('[data-square="e2"]')!
+    const e4Before = container.querySelector('[data-square="e4"]')!
+    expect(
+      e2Before.querySelector('[aria-roledescription="draggable"]'),
+    ).not.toBeNull()
+    expect(
+      e4Before.querySelector('[aria-roledescription="draggable"]'),
+    ).toBeNull()
+
+    await user.click(e2Before)
+    await user.click(e4Before)
+
+    expect(
+      screen.getByRole('list', { name: 'Hamleler' }),
+    ).toHaveTextContent('1. e4')
+
+    // Switch to Ayarlar and Bulmacalar, ensuring Bot UI is hidden while away
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    expect(
+      screen.queryByRole('heading', { name: 'Bota karşı oyna' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Bulmacalar' }))
+    expect(
+      screen.queryByRole('heading', { name: 'Bota karşı oyna' }),
+    ).not.toBeInTheDocument()
+
+    // Switch back to Bot and verify position + move list persisted
+    await user.click(screen.getByRole('button', { name: 'Bot' }))
+    expect(
+      screen.getByRole('heading', { name: 'Bota karşı oyna' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('list', { name: 'Hamleler' }),
+    ).toHaveTextContent('1. e4')
+
+    const e2After = container.querySelector('[data-square="e2"]')!
+    const e4After = container.querySelector('[data-square="e4"]')!
+    expect(
+      e2After.querySelector('[aria-roledescription="draggable"]'),
+    ).toBeNull()
+    expect(
+      e4After.querySelector('[aria-roledescription="draggable"]'),
+    ).not.toBeNull()
+  })
 })

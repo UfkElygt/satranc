@@ -288,4 +288,37 @@ describe('BotPage', () => {
     view.unmount()
     expect(activeWorker.terminated).toBe(true)
   })
+
+  it('shows error alert with Tekrar dene button when engine fails and resumes game on retry', async () => {
+    const user = userEvent.setup()
+    const fake = createFakeEngine()
+    const { container } = renderBotPage(fake.engine)
+
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e4'))
+    expect(screen.getByText('Bot düşünüyor…')).toBeInTheDocument()
+
+    await act(async () => {
+      fake.lastCall().resolve(null)
+    })
+
+    expect(screen.queryByText('Bot düşünüyor…')).not.toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Bot hamlesi hesaplanamadı.')
+    const retryBtn = within(alert).getByRole('button', { name: 'Tekrar dene' })
+
+    await user.click(retryBtn)
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Bot düşünüyor…')).toBeInTheDocument()
+    expect(fake.bestMove).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+    })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Bot düşünüyor…')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('1. e4 e5')
+  })
 })

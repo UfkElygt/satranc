@@ -3,6 +3,7 @@ import type { BotLevel } from './levels'
 export type WorkerLike = {
   postMessage(m: string): void
   onmessage: ((e: { data: string }) => void) | null
+  onerror?: ((e: unknown) => void) | null
   terminate(): void
 }
 
@@ -24,6 +25,7 @@ type PendingRequest = {
 export function createStockfishWorker(): WorkerLike {
   if (typeof Worker === 'undefined') {
     let onmessage: ((e: { data: string }) => void) | null = null
+    let onerror: ((e: unknown) => void) | null = null
     return {
       postMessage: () => {},
       get onmessage() {
@@ -32,6 +34,12 @@ export function createStockfishWorker(): WorkerLike {
       set onmessage(handler) {
         onmessage = handler
       },
+      get onerror() {
+        return onerror
+      },
+      set onerror(handler: ((e: unknown) => void) | null | undefined) {
+        onerror = handler ?? null
+      },
       terminate: () => {},
     }
   }
@@ -39,8 +47,15 @@ export function createStockfishWorker(): WorkerLike {
     `${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`,
   )
   let onmessage: ((e: { data: string }) => void) | null = null
+  let onerror: ((e: unknown) => void) | null = null
   worker.onmessage = (event: MessageEvent<string>) => {
     onmessage?.({ data: String(event.data) })
+  }
+  worker.onerror = (event) => {
+    onerror?.(event)
+  }
+  worker.onmessageerror = (event) => {
+    onerror?.(event)
   }
   return {
     postMessage: (m) => worker.postMessage(m),
@@ -49,6 +64,12 @@ export function createStockfishWorker(): WorkerLike {
     },
     set onmessage(handler) {
       onmessage = handler
+    },
+    get onerror() {
+      return onerror
+    },
+    set onerror(handler: ((e: unknown) => void) | null | undefined) {
+      onerror = handler ?? null
     },
     terminate: () => worker.terminate(),
   }
@@ -75,22 +96,26 @@ function parseBestMove(line: string): EngineMove | null {
  * Promise-based wrapper over a Stockfish UCI Web Worker.
  */
 export class Engine {
-  private worker: WorkerLike | null
+  private readonly createWorker: () => WorkerLike
+  private worker: WorkerLike | null = null
   private uciReady = false
   private terminated = false
   private pending: PendingRequest | null = null
   private pendingDrops = 0
 
   constructor(createWorker: () => WorkerLike = createStockfishWorker) {
-    this.worker = createWorker()
-    this.worker.onmessage = (e) => {
-      this.handleData(e.data)
-    }
-    this.worker.postMessage('uci')
+    this.createWorker = createWorker
+    this.initWorker()
   }
 
   bestMove(fen: string, level: BotLevel): Promise<EngineMove | null> {
-    if (this.terminated || !this.worker) {
+    if (this.terminated) {
+      return Promise.resolve(null)
+    }
+    if (!this.worker) {
+      this.initWorker()
+    }
+    if (!this.worker) {
       return Promise.resolve(null)
     }
     if (this.pending) {
@@ -108,6 +133,45 @@ export class Engine {
         this.sendSearch(request)
       }
     })
+  }
+
+  private initWorker(): void {
+    try {
+      const worker = this.createWorker()
+      this.worker = worker
+      this.uciReady = false
+      this.pendingDrops = 0
+      worker.onmessage = (e) => {
+        if (this.worker !== worker) {
+          return
+        }
+        this.handleData(e.data)
+      }
+      worker.onerror = () => {
+        if (this.worker !== worker) {
+          return
+        }
+        this.handleError()
+      }
+      worker.postMessage('uci')
+    } catch {
+      this.handleError()
+    }
+  }
+
+  private handleError(): void {
+    if (this.terminated) {
+      return
+    }
+    this.worker?.terminate()
+    this.worker = null
+    this.uciReady = false
+    this.pendingDrops = 0
+    if (this.pending) {
+      const request = this.pending
+      this.pending = null
+      request.resolve(null)
+    }
   }
 
   cancel(): void {

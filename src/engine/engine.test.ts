@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStockfishWorker, Engine, type WorkerLike } from './engine'
 import { BOT_LEVELS } from './levels'
 
 class FakeWorker implements WorkerLike {
   sent: string[] = []
   onmessage: ((e: { data: string }) => void) | null = null
+  onerror: ((e: unknown) => void) | null = null
   terminated = false
 
   postMessage(m: string): void {
@@ -17,6 +18,10 @@ class FakeWorker implements WorkerLike {
 
   emit(data: string): void {
     this.onmessage?.({ data })
+  }
+
+  emitError(err: unknown = new Error('worker failed')): void {
+    this.onerror?.(err)
   }
 }
 
@@ -192,13 +197,104 @@ describe('Engine', () => {
     await expect(promiseAfter).resolves.toBeNull()
   })
 
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('createStockfishWorker returns a safe no-op worker when Worker is undefined', () => {
     expect(typeof Worker).toBe('undefined')
     const worker = createStockfishWorker()
     const handler = () => {}
+    const errHandler = () => {}
     worker.onmessage = handler
+    worker.onerror = errHandler
     expect(worker.onmessage).toBe(handler)
+    expect(worker.onerror).toBe(errHandler)
     expect(() => worker.postMessage('uci')).not.toThrow()
     expect(() => worker.terminate()).not.toThrow()
+  })
+
+  it('worker.onerror resolves pending bestMove with null before uciok, terminates worker, and recreates worker on next bestMove', async () => {
+    const workers: FakeWorker[] = []
+    const engine = new Engine(() => {
+      const w = new FakeWorker()
+      workers.push(w)
+      return w
+    })
+    const kolay = BOT_LEVELS[1]
+
+    expect(workers).toHaveLength(1)
+    const firstPromise = engine.bestMove(START_FEN, kolay)
+
+    workers[0].emitError(new Error('wasm failed'))
+
+    expect(workers[0].terminated).toBe(true)
+    await expect(firstPromise).resolves.toBeNull()
+
+    const retryPromise = engine.bestMove(START_FEN, kolay)
+    expect(workers).toHaveLength(2)
+    expect(workers[1].terminated).toBe(false)
+    expect(workers[1].sent).toEqual(['uci'])
+
+    workers[1].emit('uciok')
+    workers[1].emit('bestmove e2e4')
+
+    await expect(retryPromise).resolves.toEqual({ from: 'e2', to: 'e4' })
+  })
+
+  it('worker.onerror after uciok resets uciReady and pendingDrops so subsequent retry works cleanly', async () => {
+    const workers: FakeWorker[] = []
+    const engine = new Engine(() => {
+      const w = new FakeWorker()
+      workers.push(w)
+      return w
+    })
+    const kolay = BOT_LEVELS[1]
+
+    workers[0].emit('uciok')
+    const cancelled = engine.bestMove(START_FEN, kolay)
+    engine.cancel()
+    await expect(cancelled).resolves.toBeNull()
+
+    const active = engine.bestMove(START_FEN, kolay)
+    workers[0].emitError(new Error('runtime crash'))
+
+    expect(workers[0].terminated).toBe(true)
+    await expect(active).resolves.toBeNull()
+
+    const retry = engine.bestMove(START_FEN, kolay)
+    expect(workers).toHaveLength(2)
+    workers[1].emit('uciok')
+    workers[1].emit('bestmove d2d4')
+
+    await expect(retry).resolves.toEqual({ from: 'd2', to: 'd4' })
+  })
+
+  it('createStockfishWorker forwards browser Worker onerror and onmessageerror', () => {
+    class MockWorker {
+      static last: MockWorker | null = null
+      onmessage: ((e: MessageEvent<string>) => void) | null = null
+      onerror: ((e: unknown) => void) | null = null
+      onmessageerror: ((e: unknown) => void) | null = null
+      constructor(_url: string) {
+        MockWorker.last = this
+      }
+      postMessage() {}
+      terminate() {}
+    }
+
+    vi.stubGlobal('Worker', MockWorker)
+    const wrapped = createStockfishWorker()
+    const onError = vi.fn()
+    wrapped.onerror = onError
+
+    const errEvt = new Error('script load error')
+    const msgErrEvt = new Error('message deserialize error')
+    MockWorker.last!.onerror?.(errEvt)
+    MockWorker.last!.onmessageerror?.(msgErrEvt)
+
+    expect(onError).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenNthCalledWith(1, errEvt)
+    expect(onError).toHaveBeenNthCalledWith(2, msgErrEvt)
   })
 })
