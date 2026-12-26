@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Chess } from 'chess.js'
 import { StrictMode } from 'react'
@@ -489,12 +496,10 @@ describe('AnalysisPage', () => {
     expect(detail).toHaveTextContent('Daha iyisi: e4')
     expect(evalBar).toHaveTextContent('-0.6')
     expect(container.querySelector('svg marker')).toBeNull()
-    expect(
-      container.querySelector('[data-square="e2"] svg'),
-    ).toBeNull()
-    expect(
-      container.querySelector('[data-square="e3"] svg'),
-    ).not.toBeNull()
+    await waitFor(() => {
+      expect(container.querySelector('[data-square="e2"] svg')).toBeNull()
+      expect(container.querySelector('[data-square="e3"] svg')).not.toBeNull()
+    })
 
     const toggleBtn = screen.getByRole('button', {
       name: 'Hamle öncesini göster',
@@ -506,12 +511,10 @@ describe('AnalysisPage', () => {
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'true')
     expect(evalBar).toHaveTextContent('+0.4')
     expect(container.querySelector('svg marker')).not.toBeNull()
-    expect(
-      container.querySelector('[data-square="e2"] svg'),
-    ).not.toBeNull()
-    expect(
-      container.querySelector('[data-square="e3"] svg'),
-    ).toBeNull()
+    await waitFor(() => {
+      expect(container.querySelector('[data-square="e2"] svg')).not.toBeNull()
+      expect(container.querySelector('[data-square="e3"] svg')).toBeNull()
+    })
     const e3InnerBefore = container.querySelector<HTMLElement>(
       '[data-square="e3"]',
     )?.lastElementChild as HTMLElement
