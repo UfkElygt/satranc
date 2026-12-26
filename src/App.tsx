@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Sidebar, type Section } from './components/Sidebar'
+import { AnalysisPage, type AnalysisGameInput } from './pages/AnalysisPage'
 import { BotPage } from './pages/BotPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SECTIONS } from './sections'
@@ -19,18 +20,53 @@ function PlaceholderSection({ section }: { section: Section }) {
 
 export default function App() {
   const [active, setActive] = useState<Section>('bot')
+  const [analysisMounted, setAnalysisMounted] = useState(false)
+  const [analysisGame, setAnalysisGame] = useState<AnalysisGameInput | null>(
+    null,
+  )
+  const nextAnalysisIdRef = useRef(1)
+
+  const handleSelectSection = useCallback((section: Section) => {
+    if (section === 'analiz') {
+      setAnalysisMounted(true)
+    }
+    setActive(section)
+  }, [])
+
+  const handleAnalyze = useCallback(
+    (data: { sans: string[]; orientation: 'white' | 'black' }) => {
+      const id = nextAnalysisIdRef.current++
+      setAnalysisGame({
+        id,
+        sans: data.sans,
+        orientation: data.orientation,
+      })
+      setAnalysisMounted(true)
+      setActive('analiz')
+    },
+    [],
+  )
 
   return (
     <SettingsProvider>
       <div className="app-shell">
-        <Sidebar active={active} onSelect={setActive} />
+        <Sidebar active={active} onSelect={handleSelectSection} />
         <div
           style={{ display: active === 'bot' ? 'contents' : 'none' }}
           hidden={active !== 'bot'}
         >
-          <BotPage />
+          <BotPage onAnalyze={handleAnalyze} />
         </div>
-        {active === 'bot' ? null : active === 'ayarlar' ? (
+        {analysisMounted ? (
+          <div
+            style={{ display: active === 'analiz' ? 'contents' : 'none' }}
+            hidden={active !== 'analiz'}
+          >
+            <AnalysisPage game={analysisGame} isActive={active === 'analiz'} />
+          </div>
+        ) : null}
+        {active === 'bot' || active === 'analiz' ? null : active ===
+          'ayarlar' ? (
           <SettingsPage />
         ) : (
           <PlaceholderSection section={active} />

@@ -1,9 +1,12 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
 describe('App shell', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
   it('renders six sidebar items', () => {
     render(<App />)
     const labels = ['Öğren', 'Bulmacalar', 'Bot', 'Arkadaş', 'Analiz', 'Ayarlar']
@@ -112,5 +115,130 @@ describe('App shell', () => {
     expect(
       e4After.querySelector('[aria-roledescription="draggable"]'),
     ).not.toBeNull()
+  })
+
+  it('opens Analiz directly from sidebar with empty state and leaves unbuilt sections as Yakında', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Analiz' }))
+    expect(screen.getByRole('button', { name: 'Analiz' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Oyun analizi' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Analiz edilecek oyun yok. Bota karşı bir oyun oynayın veya PGN yapıştırın.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
+
+    for (const label of ['Öğren', 'Bulmacalar', 'Arkadaş']) {
+      await user.click(screen.getByRole('button', { name: label }))
+      expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
+      expect(screen.getByText('Yakında')).toBeInTheDocument()
+    }
+  })
+
+  it('transitions from Bot Oyunu analiz et to Analiz with moves, spawns worker lazily, and preserves state across tabs', async () => {
+    localStorage.clear()
+
+    class MockBrowserWorker {
+      static instances: MockBrowserWorker[] = []
+      sent: string[] = []
+      terminated = false
+      onmessage: ((e: MessageEvent<string>) => void) | null = null
+
+      constructor(_url: string) {
+        MockBrowserWorker.instances.push(this)
+      }
+
+      postMessage(msg: string) {
+        this.sent.push(msg)
+      }
+
+      terminate() {
+        this.terminated = true
+      }
+
+      emit(data: string) {
+        this.onmessage?.({ data } as MessageEvent<string>)
+      }
+    }
+
+    vi.stubGlobal('Worker', MockBrowserWorker)
+    const user = userEvent.setup()
+    const { container, unmount } = render(<App />)
+
+    // Only BotPage spawns a worker initially; AnalysisPage is mounted lazily
+    expect(MockBrowserWorker.instances).toHaveLength(1)
+    const botWorker = MockBrowserWorker.instances[0]
+
+    await user.click(container.querySelector('[data-square="e2"]')!)
+    await user.click(container.querySelector('[data-square="e4"]')!)
+    await act(async () => {
+      botWorker.emit('uciok\nbestmove e7e5')
+    })
+
+    expect(screen.getByRole('list', { name: 'Hamleler' })).toHaveTextContent(
+      '1. e4 e5',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Oyunu analiz et' }))
+
+    expect(screen.getByRole('button', { name: 'Analiz' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Oyun analizi' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Analiz ediliyor… (0 / 2)'),
+    ).toBeInTheDocument()
+
+    // AnalysisPage worker spawned on first Analiz transition
+    expect(MockBrowserWorker.instances).toHaveLength(2)
+    const analysisWorker = MockBrowserWorker.instances[1]
+
+    await act(async () => {
+      analysisWorker.emit(
+        'uciok\ninfo depth 10 score cp 20\nbestmove e2e4',
+      )
+    })
+    await act(async () => {
+      analysisWorker.emit('info depth 10 score cp -20\nbestmove e7e5')
+    })
+    await act(async () => {
+      analysisWorker.emit('info depth 10 score cp 15\nbestmove g1f3')
+    })
+
+    expect(
+      await screen.findByRole('table', { name: 'Hamle özeti' }),
+    ).toBeInTheDocument()
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. e4')
+
+    // Switch to Ayarlar: AnalysisPage stays mounted but hidden and ignores keyboard shortcuts
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    expect(
+      screen.queryByRole('heading', { name: 'Oyun analizi' }),
+    ).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+
+    // Switch back to Analiz: completed analysis and selected ply (1. e4) are preserved, no new worker
+    await user.click(screen.getByRole('button', { name: 'Analiz' }))
+    expect(MockBrowserWorker.instances).toHaveLength(2)
+    expect(
+      screen.getByRole('table', { name: 'Hamle özeti' }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('analysis-detail')).toHaveTextContent('1. e4')
+
+    unmount()
   })
 })

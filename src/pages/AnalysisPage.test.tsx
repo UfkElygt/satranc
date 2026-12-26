@@ -398,4 +398,46 @@ describe('AnalysisPage', () => {
     view.unmount()
     expect(activeWorker.terminated).toBe(true)
   })
+
+  it('gates ArrowLeft and ArrowRight keyboard navigation on isActive', async () => {
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    const { rerender } = render(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{
+            id: 1,
+            sans: ['f3', 'e5', 'g4', 'Qh4#'],
+            orientation: 'white',
+          }}
+          engine={fake.engine}
+          isActive={false}
+        />
+      </SettingsProvider>,
+    )
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. f3')
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('1. f3')
+
+    rerender(
+      <SettingsProvider>
+        <AnalysisPage
+          game={{
+            id: 1,
+            sans: ['f3', 'e5', 'g4', 'Qh4#'],
+            orientation: 'white',
+          }}
+          engine={fake.engine}
+          isActive={true}
+        />
+      </SettingsProvider>,
+    )
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('1... e5')
+  })
 })

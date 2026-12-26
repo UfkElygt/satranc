@@ -7,6 +7,7 @@ import { useBotGame, type ColorChoice } from '../game/useBotGame'
 
 export type BotPageProps = {
   engine?: Engine
+  onAnalyze?: (data: { sans: string[]; orientation: 'white' | 'black' }) => void
 }
 
 const COLOR_OPTIONS: { id: ColorChoice; label: string }[] = [
@@ -15,7 +16,7 @@ const COLOR_OPTIONS: { id: ColorChoice; label: string }[] = [
   { id: 'random', label: 'Rastgele' },
 ]
 
-export function BotPage({ engine }: BotPageProps) {
+export function BotPage({ engine, onAnalyze }: BotPageProps) {
   const ownedEngineRef = useRef<Engine | null>(null)
 
   const internalEngine = useMemo<Engine>(() => {
@@ -73,6 +74,13 @@ export function BotPage({ engine }: BotPageProps) {
   const handleNewGame = useCallback(() => {
     newGame({ color: selectedColor, levelId: selectedLevelId })
   }, [newGame, selectedColor, selectedLevelId])
+
+  const handleAnalyze = useCallback(() => {
+    onAnalyze?.({
+      sans: [...sans],
+      orientation: playerColor === 'b' ? 'black' : 'white',
+    })
+  }, [onAnalyze, playerColor, sans])
 
   const canMove = useCallback(
     (color: 'w' | 'b') => !thinking && !result.over && color === playerColor,
@@ -177,6 +185,17 @@ export function BotPage({ engine }: BotPageProps) {
           </button>
         </div>
 
+        {onAnalyze && !result.over ? (
+          <button
+            type="button"
+            className="bot-action-btn"
+            onClick={handleAnalyze}
+            disabled={sans.length === 0}
+          >
+            Oyunu analiz et
+          </button>
+        ) : null}
+
         {thinking ? (
           <p className="bot-thinking" role="status">
             Bot düşünüyor…
@@ -210,6 +229,15 @@ export function BotPage({ engine }: BotPageProps) {
             >
               Yeni oyun
             </button>
+            {onAnalyze ? (
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleAnalyze}
+              >
+                Oyunu analiz et
+              </button>
+            ) : null}
           </div>
         ) : null}
 

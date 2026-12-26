@@ -32,6 +32,7 @@ export type AnalysisGameInput = {
 export type AnalysisPageProps = {
   game?: AnalysisGameInput | null
   engine?: Engine
+  isActive?: boolean
 }
 
 type AnalysisJob = {
@@ -80,7 +81,11 @@ function onMoveNever(): boolean {
   return false
 }
 
-export function AnalysisPage({ game, engine }: AnalysisPageProps) {
+export function AnalysisPage({
+  game,
+  engine,
+  isActive = true,
+}: AnalysisPageProps) {
   const ownedEngineRef = useRef<Engine | null>(null)
 
   const internalEngine = useMemo<Engine>(() => {
@@ -239,7 +244,7 @@ export function AnalysisPage({ game, engine }: AnalysisPageProps) {
   )
 
   useEffect(() => {
-    if (!currentAnalysis || !job) {
+    if (!isActive || !currentAnalysis || !job) {
       return
     }
     const activeJobId = job.jobId
@@ -288,7 +293,7 @@ export function AnalysisPage({ game, engine }: AnalysisPageProps) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [currentAnalysis, job])
+  }, [currentAnalysis, isActive, job])
 
   const selectedAnalyzedPly: AnalyzedPly | null =
     currentAnalysis && effectivePly >= 1
