@@ -1,0 +1,63 @@
+import type { EngineMove, EvalScore } from '../engine/engine'
+
+export type MoveLabel = 'En iyi' | 'İyi' | 'Hatalı' | 'Hata' | 'Büyük hata'
+
+export const MOVE_LABELS: readonly MoveLabel[] = [
+  'En iyi',
+  'İyi',
+  'Hatalı',
+  'Hata',
+  'Büyük hata',
+]
+
+/** Returns true when a move label warrants showing a better alternative. */
+export function isSuboptimalLabel(label: MoveLabel): boolean {
+  return label === 'Hatalı' || label === 'Hata' || label === 'Büyük hata'
+}
+
+/** Converts a White-perspective evaluation score into White's expected win probability [0, 1]. */
+export function scoreToWhiteWinProb(score: EvalScore): number {
+  if (score.type === 'checkmate') {
+    return score.winner === 'w' ? 1 : 0
+  }
+  if (score.type === 'mate') {
+    if (score.value > 0) return 1
+    if (score.value < 0) return 0
+    return 0.5
+  }
+  return 1 / (1 + Math.exp(-0.00368208 * score.value))
+}
+
+function movesEqual(a: EngineMove, b: EngineMove): boolean {
+  return (
+    a.from === b.from &&
+    a.to === b.to &&
+    (a.promotion ?? undefined) === (b.promotion ?? undefined)
+  )
+}
+
+/** Classifies a played move in Turkish based on best-move match and win-probability loss. */
+export function classifyMove(args: {
+  mover: 'w' | 'b'
+  played: EngineMove
+  bestMove: EngineMove | null
+  scoreBefore: EvalScore
+  scoreAfter: EvalScore
+}): MoveLabel {
+  const { mover, played, bestMove, scoreBefore, scoreAfter } = args
+  if (bestMove && movesEqual(played, bestMove)) {
+    return 'En iyi'
+  }
+
+  const wpBefore = scoreToWhiteWinProb(scoreBefore)
+  const wpAfter = scoreToWhiteWinProb(scoreAfter)
+  const moverWpBefore = mover === 'w' ? wpBefore : 1 - wpBefore
+  const moverWpAfter = mover === 'w' ? wpAfter : 1 - wpAfter
+  const wpLoss = Math.max(0, moverWpBefore - moverWpAfter)
+
+  if (wpLoss <= 0.02) return 'En iyi'
+  if (wpLoss <= 0.06) return 'İyi'
+  if (wpLoss <= 0.12) return 'Hatalı'
+  if (wpLoss <= 0.2) return 'Hata'
+  return 'Büyük hata'
+}
