@@ -1,0 +1,278 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { DEFAULT_POSITION } from 'chess.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SettingsProvider } from '../settings/SettingsContext'
+import { Board, type BoardProps } from './Board'
+import { MoveList } from './MoveList'
+
+function renderBoard(props: Partial<BoardProps> = {}) {
+  const onMove = props.onMove ?? vi.fn(() => true)
+  const canMove = props.canMove ?? (() => true)
+  const view = render(
+    <SettingsProvider>
+      <Board
+        fen={props.fen ?? DEFAULT_POSITION}
+        orientation={props.orientation ?? 'white'}
+        canMove={canMove}
+        onMove={onMove}
+        lastMove={props.lastMove}
+        arrows={props.arrows}
+      />
+    </SettingsProvider>,
+  )
+  return { ...view, onMove }
+}
+
+function getSquare(container: HTMLElement, sq: string): HTMLElement {
+  const el = container.querySelector<HTMLElement>(`[data-square="${sq}"]`)
+  if (!el) throw new Error(`Square ${sq} not found`)
+  return el
+}
+
+function squareRect(sq: string): DOMRect {
+  const file = sq.charCodeAt(0) - 'a'.charCodeAt(0)
+  const rank = Number(sq[1]) - 1
+  const left = file * 50
+  const top = (7 - rank) * 50
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + 50,
+    bottom: top + 50,
+    width: 50,
+    height: 50,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+function mockBoardGeometry(container: HTMLElement) {
+  const boardEl = container.querySelector<HTMLElement>('#game-board-board')
+  if (boardEl) {
+    boardEl.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 400,
+        bottom: 400,
+        width: 400,
+        height: 400,
+        toJSON: () => ({}),
+      }) as DOMRect
+  }
+
+  container.querySelectorAll<HTMLElement>('[data-square]').forEach((sqEl) => {
+    const sq = sqEl.dataset.square!
+    const rect = squareRect(sq)
+    sqEl.getBoundingClientRect = () => rect
+    if (sqEl.parentElement) {
+      sqEl.parentElement.getBoundingClientRect = () => rect
+    }
+    const draggable = sqEl.querySelector<HTMLElement>(
+      '[aria-roledescription="draggable"]',
+    )
+    if (draggable) {
+      draggable.getBoundingClientRect = () => rect
+    }
+  })
+}
+
+function dragPiece(container: HTMLElement, from: string, to: string) {
+  mockBoardGeometry(container)
+  const fromSq = getSquare(container, from)
+  const draggable = fromSq.querySelector<HTMLElement>(
+    '[aria-roledescription="draggable"]',
+  )
+  if (!draggable) throw new Error(`No draggable piece on ${from}`)
+
+  const fromRect = squareRect(from)
+  const toRect = squareRect(to)
+  const start = {
+    clientX: fromRect.left + 25,
+    clientY: fromRect.top + 25,
+  }
+  const end = {
+    clientX: toRect.left + 25,
+    clientY: toRect.top + 25,
+  }
+
+  act(() => {
+    fireEvent.mouseDown(draggable, { button: 0, ...start })
+  })
+  act(() => {
+    fireEvent.mouseMove(document, end)
+  })
+  act(() => {
+    fireEvent.mouseUp(document, end)
+  })
+}
+
+describe('Board', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('click-to-move: clicks e2 then e4 to move, and deselects on illegal square without calling onMove', async () => {
+    const user = userEvent.setup()
+    const { container, onMove } = renderBoard()
+
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e5'))
+    expect(onMove).not.toHaveBeenCalled()
+
+    // Because e2 was deselected, clicking e4 now must not trigger e2->e4
+    await user.click(getSquare(container, 'e4'))
+    expect(onMove).not.toHaveBeenCalled()
+
+    // Valid click-to-move: e2 -> e4
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e4'))
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledWith({ from: 'e2', to: 'e4' })
+  })
+
+  it('promotion asks for piece and calls onMove with chosen promotion', async () => {
+    const user = userEvent.setup()
+    const { container, onMove } = renderBoard({
+      fen: '8/P7/8/8/8/8/7k/K7 w - - 0 1',
+    })
+
+    await user.click(getSquare(container, 'a7'))
+    await user.click(getSquare(container, 'a8'))
+
+    // Must not auto-queen or reject before picking
+    expect(onMove).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog')
+    const buttons = within(dialog).getAllByRole('button')
+    expect(buttons).toHaveLength(4)
+    expect(within(dialog).getByRole('button', { name: 'Vezir' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Kale' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Fil' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'At' })).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Kale' }))
+
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledWith({
+      from: 'a7',
+      to: 'a8',
+      promotion: 'r',
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('cancelling promotion closes picker without calling onMove', async () => {
+    const user = userEvent.setup()
+    const { container, onMove } = renderBoard({
+      fen: '8/P7/8/8/8/8/7k/K7 w - - 0 1',
+    })
+
+    await user.click(getSquare(container, 'a7'))
+    await user.click(getSquare(container, 'a8'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('promotion-backdrop'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('gates click selection, drag, and moves when canMove returns false', async () => {
+    const user = userEvent.setup()
+    const canMove = vi.fn(() => false)
+    const { container, onMove } = renderBoard({ canMove })
+
+    const e2Draggable = getSquare(container, 'e2').querySelector(
+      '[aria-roledescription="draggable"]',
+    )
+    expect(e2Draggable).toHaveAttribute('aria-disabled', 'true')
+
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e4'))
+    dragPiece(container, 'e2', 'e4')
+
+    expect(canMove).toHaveBeenCalledWith('w')
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('supports drag-to-move and drag promotion via PromotionPicker', async () => {
+    const user = userEvent.setup()
+    const { container, onMove, unmount } = renderBoard()
+
+    dragPiece(container, 'e2', 'e4')
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalledWith({ from: 'e2', to: 'e4' })
+    unmount()
+
+    const promoOnMove = vi.fn(() => true)
+    const promoView = renderBoard({
+      fen: '8/P7/8/8/8/8/7k/K7 w - - 0 1',
+      onMove: promoOnMove,
+    })
+
+    dragPiece(promoView.container, 'a7', 'a8')
+    expect(promoOnMove).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Vezir' }))
+    expect(promoOnMove).toHaveBeenCalledWith({
+      from: 'a7',
+      to: 'a8',
+      promotion: 'q',
+    })
+  })
+
+  it('supports black orientation and black pawn promotion to knight', async () => {
+    const user = userEvent.setup()
+    const { container, onMove } = renderBoard({
+      fen: '7K/8/8/8/8/8/p7/7k b - - 0 1',
+      orientation: 'black',
+      canMove: (c) => c === 'b',
+    })
+
+    await user.click(getSquare(container, 'a2'))
+    await user.click(getSquare(container, 'a1'))
+    expect(onMove).not.toHaveBeenCalled()
+
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'At' }))
+    expect(onMove).toHaveBeenCalledWith({
+      from: 'a2',
+      to: 'a1',
+      promotion: 'n',
+    })
+  })
+
+  it('renders lastMove, check highlight, and arrows', () => {
+    const { container } = renderBoard({
+      fen: 'rnbqkbnr/ppppp2p/5p2/6pQ/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2',
+      lastMove: { from: 'd1', to: 'h5' },
+      arrows: [['e8', 'f7']],
+    })
+
+    const h5Inner = getSquare(container, 'h5').lastElementChild as HTMLElement
+    const e8Inner = getSquare(container, 'e8').lastElementChild as HTMLElement
+    expect(h5Inner.style.background).toContain('rgba(255, 255, 51, 0.5)')
+    expect(e8Inner.style.background).toBeTruthy()
+    expect(container.querySelector('svg marker')).not.toBeNull()
+  })
+})
+
+describe('MoveList', () => {
+  it('renders numbered pairs and trailing odd ply', () => {
+    render(<MoveList sans={['e4', 'e5', 'Nf3']} />)
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('1. e4 e5')
+    expect(items[1]).toHaveTextContent('2. Nf3')
+  })
+
+  it('renders empty list when no moves', () => {
+    render(<MoveList sans={[]} />)
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+})
