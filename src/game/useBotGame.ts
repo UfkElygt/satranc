@@ -58,7 +58,9 @@ export function useBotGame(
 ): UseBotGameResult {
   const botDelayMs = options?.botDelayMs ?? DEFAULT_BOT_DELAY_MS
   const botDelayRef = useRef(botDelayMs)
-  botDelayRef.current = botDelayMs
+  useEffect(() => {
+    botDelayRef.current = botDelayMs
+  }, [botDelayMs])
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const chessRef = useRef<Chess | null>(null)
   const playerColorRef = useRef<'w' | 'b'>('w')
@@ -320,7 +322,7 @@ export function useBotGame(
       chess.undo()
     }
     syncState()
-  }, [engine, getChess, syncState])
+  }, [clearDelayTimer, engine, getChess, syncState])
 
   const showHint = useCallback(() => {
     if (thinkingRef.current) {
