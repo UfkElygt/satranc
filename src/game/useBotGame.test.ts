@@ -594,4 +594,56 @@ describe('useBotGame', () => {
     unmount()
     expect(fake.cancel).toHaveBeenCalledTimes(1)
   })
+
+  it('waits for botDelayMs before applying instant bot reply and cancels cleanly during delay', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = createFakeEngine()
+      const { result } = renderHook(() =>
+        useBotGame(fake.engine, { botDelayMs: 320 }),
+      )
+
+      act(() => {
+        result.current.play({ from: 'e2', to: 'e4' })
+      })
+      expect(result.current.thinking).toBe(true)
+
+      await act(async () => {
+        fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+      })
+
+      // Not applied yet before delay elapses
+      expect(result.current.thinking).toBe(true)
+      expect(result.current.sans).toEqual(['e4'])
+
+      act(() => {
+        vi.advanceTimersByTime(320)
+      })
+
+      expect(result.current.thinking).toBe(false)
+      expect(result.current.sans).toEqual(['e4', 'e5'])
+
+      // Undo during delay cancels pending delayed move
+      act(() => {
+        result.current.play({ from: 'g1', to: 'f3' })
+      })
+      await act(async () => {
+        fake.lastCall().resolve({ from: 'b8', to: 'c6' })
+      })
+      expect(result.current.thinking).toBe(true)
+
+      act(() => {
+        result.current.undo()
+      })
+      expect(result.current.thinking).toBe(false)
+      expect(result.current.sans).toEqual(['e4', 'e5'])
+
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(result.current.sans).toEqual(['e4', 'e5'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

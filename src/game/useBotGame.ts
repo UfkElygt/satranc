@@ -17,6 +17,12 @@ export type LastMove = {
   to: string
 }
 
+export type UseBotGameOptions = {
+  botDelayMs?: number
+}
+
+const DEFAULT_BOT_DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 320
+
 export type UseBotGameResult = {
   fen: string
   sans: string[]
@@ -46,7 +52,14 @@ type BotGameSnapshot = {
   error: string | null
 }
 
-export function useBotGame(engine: Engine): UseBotGameResult {
+export function useBotGame(
+  engine: Engine,
+  options?: UseBotGameOptions,
+): UseBotGameResult {
+  const botDelayMs = options?.botDelayMs ?? DEFAULT_BOT_DELAY_MS
+  const botDelayRef = useRef(botDelayMs)
+  botDelayRef.current = botDelayMs
+  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const chessRef = useRef<Chess | null>(null)
   const playerColorRef = useRef<'w' | 'b'>('w')
   const levelRef = useRef<BotLevel>(BOT_LEVELS[0])
@@ -56,6 +69,13 @@ export function useBotGame(engine: Engine): UseBotGameResult {
   const errorRef = useRef<string | null>(null)
   const requestIdRef = useRef(0)
   const mountedRef = useRef(true)
+
+  const clearDelayTimer = useCallback(() => {
+    if (delayTimerRef.current !== null) {
+      clearTimeout(delayTimerRef.current)
+      delayTimerRef.current = null
+    }
+  }, [])
 
   const [snapshot, setSnapshot] = useState<BotGameSnapshot>(() => ({
     fen: DEFAULT_POSITION,
@@ -74,13 +94,14 @@ export function useBotGame(engine: Engine): UseBotGameResult {
     return () => {
       mountedRef.current = false
       requestIdRef.current += 1
+      clearDelayTimer()
       if (thinkingRef.current || hintPendingRef.current) {
         thinkingRef.current = false
         hintPendingRef.current = false
         engine.cancel()
       }
     }
-  }, [engine])
+  }, [clearDelayTimer, engine])
 
   const getChess = useCallback((): Chess => {
     if (!chessRef.current) {
@@ -109,15 +130,47 @@ export function useBotGame(engine: Engine): UseBotGameResult {
 
   const requestBotMove = useCallback(
     (reqId: number, reqFen: string, botLevel: BotLevel) => {
+      clearDelayTimer()
       errorRef.current = null
       thinkingRef.current = true
       syncState()
 
+      const startedAt = Date.now()
       let movePromise: Promise<EngineMove | null>
       try {
         movePromise = engine.bestMove(reqFen, botLevel)
       } catch {
         movePromise = Promise.resolve(null)
+      }
+
+      const applyReply = (move: EngineMove | null) => {
+        if (!mountedRef.current || requestIdRef.current !== reqId) {
+          return
+        }
+        const chess = getChess()
+        if (chess.fen() !== reqFen) {
+          thinkingRef.current = false
+          syncState()
+          return
+        }
+        thinkingRef.current = false
+        let applied = false
+        if (move) {
+          try {
+            const moved = chess.move({
+              from: move.from,
+              to: move.to,
+              promotion: move.promotion,
+            })
+            applied = Boolean(moved)
+          } catch {
+            applied = false
+          }
+        }
+        if (!applied && !gameResult(chess).over) {
+          errorRef.current = 'Bot hamlesi hesaplanamadı.'
+        }
+        syncState()
       }
 
       void movePromise
@@ -129,33 +182,21 @@ export function useBotGame(engine: Engine): UseBotGameResult {
           if (!mountedRef.current || requestIdRef.current !== reqId) {
             return
           }
-          const chess = getChess()
-          if (chess.fen() !== reqFen) {
-            thinkingRef.current = false
-            syncState()
-            return
+          const remaining = Math.max(
+            0,
+            botDelayRef.current - (Date.now() - startedAt),
+          )
+          if (remaining > 0 && move !== null) {
+            delayTimerRef.current = setTimeout(() => {
+              delayTimerRef.current = null
+              applyReply(move)
+            }, remaining)
+          } else {
+            applyReply(move)
           }
-          thinkingRef.current = false
-          let applied = false
-          if (move) {
-            try {
-              const moved = chess.move({
-                from: move.from,
-                to: move.to,
-                promotion: move.promotion,
-              })
-              applied = Boolean(moved)
-            } catch {
-              applied = false
-            }
-          }
-          if (!applied && !gameResult(chess).over) {
-            errorRef.current = 'Bot hamlesi hesaplanamadı.'
-          }
-          syncState()
         })
     },
-    [engine, getChess, syncState],
+    [clearDelayTimer, engine, getChess, syncState],
   )
 
   const play = useCallback(
@@ -210,6 +251,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
   const newGame = useCallback(
     (opts: NewGameOptions) => {
       const reqId = ++requestIdRef.current
+      clearDelayTimer()
       if (thinkingRef.current || hintPendingRef.current) {
         engine.cancel()
       }
@@ -241,7 +283,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
         syncState()
       }
     },
-    [engine, requestBotMove, syncState],
+    [clearDelayTimer, engine, requestBotMove, syncState],
   )
 
   const undo = useCallback(() => {
@@ -253,6 +295,7 @@ export function useBotGame(engine: Engine): UseBotGameResult {
     }
 
     requestIdRef.current += 1
+    clearDelayTimer()
     hintRef.current = null
     errorRef.current = null
 
