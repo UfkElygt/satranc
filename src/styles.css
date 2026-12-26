@@ -142,13 +142,13 @@ button {
 }
 
 .analysis-stage .board-wrapper {
-  width: min(calc(100% - 38px), calc(100vh - 32px));
+  width: min(calc(100% - 46px), calc(100vh - 32px));
   max-width: 1100px;
 }
 
 .eval-bar {
   position: relative;
-  width: 28px;
+  width: 36px;
   flex-shrink: 0;
   background-color: #1e1d1a;
   border: 1px solid #3e3c38;
@@ -552,10 +552,38 @@ button {
   color: #b5b2ad;
 }
 
+.analysis-better-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .analysis-better {
   margin: 0;
   font-size: 0.85rem;
   color: #e8e6e3;
+}
+
+.analysis-before-btn {
+  padding: 4px 8px;
+  border: 1px solid #3e3c38;
+  border-radius: 3px;
+  background-color: #302e2b;
+  color: #e8e6e3;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.analysis-before-btn:hover {
+  background-color: #3a3834;
+}
+
+.analysis-before-btn--active {
+  background-color: #45423d;
+  border-color: #e8e6e3;
+  font-weight: 600;
 }
 
 .move-badge {
@@ -781,11 +809,15 @@ button {
   }
 
   .eval-bar {
-    width: 24px;
+    width: 32px;
+  }
+
+  .eval-bar-score {
+    font-size: 0.5625rem;
   }
 
   .analysis-stage .board-wrapper {
-    width: min(calc(100% - 34px), calc(100vh - 104px));
+    width: min(calc(100% - 42px), calc(100vh - 104px));
   }
 
   .right-panel {

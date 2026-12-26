@@ -73,6 +73,14 @@ function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
   )
 }
 
+function doesBestMoveCollide(played: EngineMove, bestMove: EngineMove): boolean {
+  return (
+    bestMove.from === played.from ||
+    bestMove.from === played.to ||
+    bestMove.to === played.to
+  )
+}
+
 function canMoveNever(): boolean {
   return false
 }
@@ -138,11 +146,16 @@ export function AnalysisPage({
     jobId: number
     ply: number
   } | null>(null)
+  const [showBeforeState, setShowBeforeState] = useState<{
+    jobId: number
+    ply: number
+  } | null>(null)
   const [pgnText, setPgnText] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
 
   if (incomingGameId !== seenGameId) {
     setSeenGameId(incomingGameId)
+    setShowBeforeState(null)
     if (game && game.sans.length > 0) {
       setPgnError(null)
       setJob((prev) => ({
@@ -238,6 +251,7 @@ export function AnalysisPage({
   const selectPly = useCallback(
     (ply: number) => {
       if (!job) return
+      setShowBeforeState(null)
       setSelectedPlyState({ jobId: job.jobId, ply })
     },
     [job],
@@ -266,6 +280,7 @@ export function AnalysisPage({
       }
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
+        setShowBeforeState(null)
         setSelectedPlyState((prev) => {
           const base =
             prev && prev.jobId === activeJobId
@@ -277,6 +292,7 @@ export function AnalysisPage({
         })
       } else if (event.key === 'ArrowRight') {
         event.preventDefault()
+        setShowBeforeState(null)
         setSelectedPlyState((prev) => {
           const base =
             prev && prev.jobId === activeJobId
@@ -308,32 +324,56 @@ export function AnalysisPage({
       isDifferentMove(selectedAnalyzedPly.played, selectedAnalyzedPly.bestMove),
   )
 
+  const showBefore = Boolean(
+    showBetterMove &&
+      job &&
+      showBeforeState &&
+      showBeforeState.jobId === job.jobId &&
+      showBeforeState.ply === effectivePly,
+  )
+
+  const toggleShowBefore = useCallback(() => {
+    if (!job) return
+    setShowBeforeState((prev) =>
+      prev && prev.jobId === job.jobId && prev.ply === effectivePly
+        ? null
+        : { jobId: job.jobId, ply: effectivePly },
+    )
+  }, [effectivePly, job])
+
   const currentFen = selectedAnalyzedPly
-    ? selectedAnalyzedPly.fenAfter
+    ? showBefore
+      ? selectedAnalyzedPly.fenBefore
+      : selectedAnalyzedPly.fenAfter
     : (currentAnalysis?.startFen ?? DEFAULT_POSITION)
 
   const currentScore = selectedAnalyzedPly
-    ? selectedAnalyzedPly.scoreAfter
+    ? showBefore
+      ? selectedAnalyzedPly.scoreBefore
+      : selectedAnalyzedPly.scoreAfter
     : (currentAnalysis?.startScore ?? ZERO_SCORE)
 
   const currentLastMove = useMemo(
     () =>
-      selectedAnalyzedPly
+      selectedAnalyzedPly && !showBefore
         ? {
             from: selectedAnalyzedPly.played.from,
             to: selectedAnalyzedPly.played.to,
           }
         : null,
-    [selectedAnalyzedPly],
+    [selectedAnalyzedPly, showBefore],
   )
 
-  const currentArrows = useMemo<[string, string][] | undefined>(
-    () =>
-      showBetterMove && selectedAnalyzedPly?.bestMove
-        ? [[selectedAnalyzedPly.bestMove.from, selectedAnalyzedPly.bestMove.to]]
-        : undefined,
-    [selectedAnalyzedPly, showBetterMove],
-  )
+  const currentArrows = useMemo<[string, string][] | undefined>(() => {
+    if (!showBetterMove || !selectedAnalyzedPly?.bestMove) {
+      return undefined
+    }
+    const { bestMove, played } = selectedAnalyzedPly
+    if (!showBefore && doesBestMoveCollide(played, bestMove)) {
+      return undefined
+    }
+    return [[bestMove.from, bestMove.to]]
+  }, [selectedAnalyzedPly, showBefore, showBetterMove])
 
   const movePairs = useMemo(() => {
     if (!currentAnalysis) {
@@ -357,6 +397,7 @@ export function AnalysisPage({
   }, [currentAnalysis])
 
   const handleRetry = useCallback(() => {
+    setShowBeforeState(null)
     setJob((prev) => (prev ? { ...prev, jobId: prev.jobId + 1 } : null))
   }, [])
 
@@ -369,6 +410,7 @@ export function AnalysisPage({
         return
       }
       setPgnError(null)
+      setShowBeforeState(null)
       setJob((prev) => ({
         jobId: (prev?.jobId ?? 0) + 1,
         sans: parsed,
@@ -441,9 +483,23 @@ export function AnalysisPage({
                     </span>
                   </div>
                   {showBetterMove && selectedAnalyzedPly.bestSan ? (
-                    <p className="analysis-better">
-                      Daha iyisi: {selectedAnalyzedPly.bestSan}
-                    </p>
+                    <div className="analysis-better-row">
+                      <p className="analysis-better">
+                        Daha iyisi: {selectedAnalyzedPly.bestSan}
+                      </p>
+                      <button
+                        type="button"
+                        className={
+                          showBefore
+                            ? 'analysis-before-btn analysis-before-btn--active'
+                            : 'analysis-before-btn'
+                        }
+                        aria-pressed={showBefore}
+                        onClick={toggleShowBefore}
+                      >
+                        Hamle öncesini göster
+                      </button>
+                    </div>
                   ) : null}
                 </>
               ) : (

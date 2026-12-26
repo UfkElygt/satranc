@@ -1,4 +1,4 @@
-import { Chess, type Move } from 'chess.js'
+import { Chess, DEFAULT_POSITION, type Move } from 'chess.js'
 import type {
   Engine,
   EngineMove,
@@ -75,6 +75,10 @@ export function parsePgnOrSans(input: string): string[] | null {
   const chess = new Chess()
   try {
     chess.loadPgn(trimmed)
+    const fenHeader = chess.getHeaders().FEN
+    if (fenHeader && fenHeader !== DEFAULT_POSITION) {
+      return null
+    }
     const history = chess.history()
     return history.length > 0 ? history : null
   } catch {
@@ -152,6 +156,10 @@ export async function analyzeGame(args: {
     let prevEval: PositionEvaluation = startEval
 
     for (let i = 0; i < total; i += 1) {
+      if (signal?.aborted) {
+        engine.cancel()
+        return null
+      }
       const fenBefore = chess.fen()
       const bestMove = prevEval.bestMove
       const bestSan = resolveBestSan(fenBefore, bestMove)
@@ -176,10 +184,6 @@ export async function analyzeGame(args: {
           bestMove: null,
         }
       } else {
-        if (signal?.aborted) {
-          engine.cancel()
-          return null
-        }
         const evaluated = await engine.evaluate(fenAfter, { depth })
         if (signal?.aborted || !evaluated) {
           return null

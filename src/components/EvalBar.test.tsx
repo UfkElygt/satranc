@@ -13,6 +13,8 @@ describe('formatEvalScore', () => {
     expect(formatEvalScore({ type: 'cp', value: -50 })).toBe('-0.5')
     expect(formatEvalScore({ type: 'cp', value: -80 })).toBe('-0.8')
     expect(formatEvalScore({ type: 'cp', value: 0 })).toBe('0.0')
+    expect(formatEvalScore({ type: 'cp', value: -3 })).toBe('0.0')
+    expect(formatEvalScore({ type: 'cp', value: 4 })).toBe('0.0')
     expect(formatEvalScore({ type: 'mate', value: 2 })).toBe('M2')
     expect(formatEvalScore({ type: 'mate', value: -3 })).toBe('-M3')
     expect(formatEvalScore({ type: 'checkmate', winner: 'w' })).toBe('1-0')

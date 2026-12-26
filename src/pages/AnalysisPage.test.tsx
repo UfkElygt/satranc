@@ -440,4 +440,92 @@ describe('AnalysisPage', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(detail).toHaveTextContent('1... e5')
   })
+
+  it('hides colliding bestMove arrow on fenAfter and toggles fenBefore view via Hamle öncesini göster', async () => {
+    const user = userEvent.setup()
+    const chess = new Chess()
+    const startFen = chess.fen()
+    chess.move('e3')
+    const fenAfterE3 = chess.fen()
+    chess.move('e5')
+    const fenAfterE5 = chess.fen()
+
+    const evals = new Map<string, PositionEvaluation>([
+      [
+        startFen,
+        {
+          score: { type: 'cp', value: 40 },
+          bestMove: { from: 'e2', to: 'e4' },
+        },
+      ],
+      [
+        fenAfterE3,
+        {
+          score: { type: 'cp', value: -60 },
+          bestMove: { from: 'e7', to: 'e5' },
+        },
+      ],
+      [
+        fenAfterE5,
+        {
+          score: { type: 'cp', value: -60 },
+          bestMove: { from: 'd2', to: 'd4' },
+        },
+      ],
+    ])
+
+    const fake = createMapEngine(evals)
+    const { container } = renderAnalysisPage({
+      game: { id: 1, sans: ['e3', 'e5'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
+    const detail = screen.getByTestId('analysis-detail')
+
+    // Ply 1 (1. e3 when e2->e4 was best): colliding arrow omitted on fenAfter
+    expect(detail).toHaveTextContent('1. e3')
+    expect(detail).toHaveTextContent('Daha iyisi: e4')
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(container.querySelector('svg marker')).toBeNull()
+    expect(
+      container.querySelector('[data-square="e2"] svg'),
+    ).toBeNull()
+    expect(
+      container.querySelector('[data-square="e3"] svg'),
+    ).not.toBeNull()
+
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Hamle öncesini göster',
+    })
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // Toggle on -> fenBefore with e2 pawn, no lastMove, scoreBefore, and e2->e4 arrow
+    await user.click(toggleBtn)
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(evalBar).toHaveTextContent('+0.4')
+    expect(container.querySelector('svg marker')).not.toBeNull()
+    expect(
+      container.querySelector('[data-square="e2"] svg'),
+    ).not.toBeNull()
+    expect(
+      container.querySelector('[data-square="e3"] svg'),
+    ).toBeNull()
+    const e3InnerBefore = container.querySelector<HTMLElement>(
+      '[data-square="e3"]',
+    )?.lastElementChild as HTMLElement
+    expect(e3InnerBefore.style.background).toBe('')
+
+    // Stepping to another move resets showBefore back to false
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(detail).toHaveTextContent('1... e5')
+    await user.click(screen.getByRole('button', { name: 'Önceki' }))
+    expect(detail).toHaveTextContent('1. e3')
+    expect(
+      screen.getByRole('button', { name: 'Hamle öncesini göster' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(container.querySelector('svg marker')).toBeNull()
+  })
 })

@@ -14,14 +14,14 @@ export function formatEvalScore(score: EvalScore): string {
   if (score.type === 'mate') {
     return score.value >= 0 ? `M${score.value}` : `-M${Math.abs(score.value)}`
   }
-  const pawns = (score.value / 100).toFixed(1)
-  if (score.value > 0) {
-    return `+${pawns}`
-  }
-  if (score.value === 0) {
+  const fixed = (score.value / 100).toFixed(1)
+  if (fixed === '0.0' || fixed === '-0.0') {
     return '0.0'
   }
-  return pawns
+  if (score.value > 0) {
+    return `+${fixed}`
+  }
+  return fixed
 }
 
 /* oxlint-disable-next-line react/only-export-components */

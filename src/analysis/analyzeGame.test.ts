@@ -35,6 +35,18 @@ describe('parsePgnOrSans', () => {
     expect(parsePgnOrSans('not valid chess moves')).toBeNull()
     expect(parsePgnOrSans('1. e4 e5 2. Qh5 Kf7')).toBeNull()
   })
+
+  it('returns null for custom-FEN PGNs', () => {
+    const customFenPgn = [
+      '[Event "Custom"]',
+      '[SetUp "1"]',
+      '[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]',
+      '',
+      '1. e4',
+    ].join('\n')
+
+    expect(parsePgnOrSans(customFenPgn)).toBeNull()
+  })
 })
 
 describe('analyzeGame', () => {
@@ -224,5 +236,28 @@ describe('analyzeGame', () => {
 
     await expect(promise).resolves.toBeNull()
     expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns null when aborted right before a terminal checkmate ply', async () => {
+    const controller = new AbortController()
+    const evaluate = vi.fn(async () => ({
+      score: { type: 'cp' as const, value: 0 },
+      bestMove: null,
+    }))
+    const cancel = vi.fn()
+
+    const result = await analyzeGame({
+      sans: ['f3', 'e5', 'g4', 'Qh4#'],
+      engine: { evaluate, cancel },
+      signal: controller.signal,
+      onProgress: (done) => {
+        if (done === 3) {
+          controller.abort()
+        }
+      },
+    })
+
+    expect(result).toBeNull()
+    expect(cancel).toHaveBeenCalled()
   })
 })
