@@ -102,6 +102,27 @@ function terminalScoreForChess(chess: Chess): EvalScore | null {
   return null
 }
 
+function resolveMoveSan(
+  fen: string,
+  move: EngineMove | null | undefined,
+): string | null {
+  if (!move) {
+    return null
+  }
+  try {
+    const probe = new Chess(fen)
+    return (
+      probe.move(
+        move.promotion
+          ? { from: move.from, to: move.to, promotion: move.promotion }
+          : { from: move.from, to: move.to },
+      )?.san ?? null
+    )
+  } catch {
+    return null
+  }
+}
+
 export function AnalysisPage({
   game,
   engine,
@@ -167,7 +188,11 @@ export function AnalysisPage({
   } | null>(null)
   const [pgnText, setPgnText] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
+  const [importsOpen, setImportsOpen] = useState<boolean>(
+    () => !(game && game.sans.length > 0),
+  )
   const [variation, setVariation] = useState<VariationState | null>(null)
+  const moveListRef = useRef<HTMLOListElement | null>(null)
   const variationRef = useRef<VariationState | null>(null)
   const variationReqIdRef = useRef<number>(0)
   const variationEvaluatingRef = useRef<boolean>(false)
@@ -205,6 +230,7 @@ export function AnalysisPage({
     setVariation(null)
     if (game && game.sans.length > 0) {
       setPgnError(null)
+      setImportsOpen(false)
       setJob((prev) => ({
         jobId: (prev?.jobId ?? 0) + 1,
         sans: game.sans,
@@ -459,16 +485,21 @@ export function AnalysisPage({
       ? (currentAnalysis.plies[effectivePly - 1] ?? null)
       : null
 
-  const showBetterMove = Boolean(
+  const hasDifferentBestMove = Boolean(
     selectedAnalyzedPly &&
-      isSuboptimalLabel(selectedAnalyzedPly.label) &&
       selectedAnalyzedPly.bestMove &&
       selectedAnalyzedPly.bestSan &&
       isDifferentMove(selectedAnalyzedPly.played, selectedAnalyzedPly.bestMove),
   )
 
+  const showBetterMove = Boolean(
+    selectedAnalyzedPly &&
+      isSuboptimalLabel(selectedAnalyzedPly.label) &&
+      hasDifferentBestMove,
+  )
+
   const showBefore = Boolean(
-    showBetterMove &&
+    hasDifferentBestMove &&
       job &&
       showBeforeState &&
       showBeforeState.jobId === job.jobId &&
@@ -508,6 +539,42 @@ export function AnalysisPage({
     : mainFen
 
   const currentScore = activeVariation ? activeVariation.score : mainScore
+
+  const startBestSan = useMemo(
+    () =>
+      currentAnalysis
+        ? resolveMoveSan(currentAnalysis.startFen, currentAnalysis.startBestMove)
+        : null,
+    [currentAnalysis],
+  )
+
+  const nextContinuationSan = useMemo(
+    () =>
+      selectedAnalyzedPly
+        ? resolveMoveSan(
+            selectedAnalyzedPly.fenAfter,
+            selectedAnalyzedPly.bestMoveAfter,
+          )
+        : null,
+    [selectedAnalyzedPly],
+  )
+
+  const variationBestSan = useMemo(
+    () =>
+      activeVariation && !activeVariation.evaluating
+        ? resolveMoveSan(currentFen, activeVariation.bestMove)
+        : null,
+    [activeVariation, currentFen],
+  )
+
+  useEffect(() => {
+    const listEl = moveListRef.current
+    if (!listEl) return
+    const activeBtn = listEl.querySelector<HTMLElement>(
+      '.analysis-move-btn--active',
+    )
+    activeBtn?.scrollIntoView?.({ block: 'nearest' })
+  }, [effectivePly])
 
   const currentLastMove = useMemo(() => {
     if (activeVariation) {
@@ -655,6 +722,7 @@ export function AnalysisPage({
       clearVariation()
       setPgnError(null)
       setShowBeforeState(null)
+      setImportsOpen(false)
       setJob((prev) => ({
         jobId: (prev?.jobId ?? 0) + 1,
         sans,
@@ -718,7 +786,75 @@ export function AnalysisPage({
         </div>
       </main>
       <aside className="right-panel analysis-panel" aria-label="Oyun analizi">
-        <h1 className="analysis-title">Oyun analizi</h1>
+        <div className="analysis-header-row">
+          <h1 className="analysis-title">Oyun analizi</h1>
+          {job ? (
+            <button
+              type="button"
+              className={
+                importsOpen
+                  ? 'bot-action-btn analysis-import-toggle analysis-import-toggle--active'
+                  : 'bot-action-btn analysis-import-toggle'
+              }
+              aria-expanded={importsOpen}
+              onClick={() => setImportsOpen((prev) => !prev)}
+            >
+              {importsOpen ? 'Kapat' : 'Oyun yükle'}
+            </button>
+          ) : null}
+        </div>
+
+        <div
+          className={
+            job
+              ? 'analysis-imports analysis-imports--drawer'
+              : 'analysis-imports'
+          }
+          hidden={Boolean(job) && !importsOpen}
+          style={{
+            display: Boolean(job) && !importsOpen ? 'none' : undefined,
+          }}
+        >
+          {job ? (
+            <div className="analysis-drawer-header">
+              <span className="analysis-drawer-title">
+                Başka oyun yükle (Chess.com / PGN)
+              </span>
+            </div>
+          ) : null}
+          <ChessComImport
+            fetchChessCom={fetchChessCom}
+            onSelectGame={handleSelectChessComGame}
+          />
+
+          <form className="pgn-form" onSubmit={handlePgnSubmit}>
+            <label className="settings-group-label" htmlFor="pgn-textarea">
+              PGN ile analiz
+            </label>
+            <textarea
+              id="pgn-textarea"
+              className="pgn-textarea"
+              aria-label="PGN metni"
+              placeholder="1. e4 e5 2. Nf3 …"
+              rows={3}
+              value={pgnText}
+              onChange={(event) => {
+                setPgnText(event.target.value)
+                if (pgnError) {
+                  setPgnError(null)
+                }
+              }}
+            />
+            {pgnError ? (
+              <p className="pgn-error" role="alert">
+                {pgnError}
+              </p>
+            ) : null}
+            <button type="submit" className="bot-primary-btn">
+              PGN analiz et
+            </button>
+          </form>
+        </div>
 
         {isAnalyzing ? (
           <p className="analysis-progress" role="status">
@@ -756,6 +892,11 @@ export function AnalysisPage({
             <p className="analysis-variation-moves">
               {activeVariation.moves.map((m) => m.san).join(' ')}
             </p>
+            {variationBestSan ? (
+              <p className="analysis-best-line">
+                En iyi hamle: <strong>{variationBestSan}</strong>
+              </p>
+            ) : null}
             <div className="analysis-variation-actions">
               <button
                 type="button"
@@ -815,11 +956,29 @@ export function AnalysisPage({
                       </span>
                     </span>
                   </div>
-                  {showBetterMove && selectedAnalyzedPly.bestSan ? (
-                    <div className="analysis-better-row">
+                  <div className="analysis-better-row">
+                    {showBetterMove && selectedAnalyzedPly.bestSan ? (
                       <p className="analysis-better">
-                        Daha iyisi: {selectedAnalyzedPly.bestSan}
+                        Daha iyisi: <strong>{selectedAnalyzedPly.bestSan}</strong>
                       </p>
+                    ) : hasDifferentBestMove && selectedAnalyzedPly.bestSan ? (
+                      <p className="analysis-best-line">
+                        En iyi hamle:{' '}
+                        <strong>{selectedAnalyzedPly.bestSan}</strong>
+                      </p>
+                    ) : (
+                      <p className="analysis-best-line">
+                        En iyi hamle:{' '}
+                        <strong>
+                          {selectedAnalyzedPly.bestSan ??
+                            selectedAnalyzedPly.san}
+                        </strong>
+                        {nextContinuationSan
+                          ? ` · Sonraki: ${nextContinuationSan}`
+                          : ''}
+                      </p>
+                    )}
+                    {hasDifferentBestMove && selectedAnalyzedPly.bestSan ? (
                       <button
                         type="button"
                         className={
@@ -832,11 +991,18 @@ export function AnalysisPage({
                       >
                         Hamle öncesini göster
                       </button>
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </>
               ) : (
-                <p className="analysis-detail-start">Başlangıç konumu</p>
+                <>
+                  <p className="analysis-detail-start">Başlangıç konumu</p>
+                  {startBestSan ? (
+                    <p className="analysis-best-line">
+                      En iyi hamle: <strong>{startBestSan}</strong>
+                    </p>
+                  ) : null}
+                </>
               )}
             </div>
 
@@ -871,105 +1037,81 @@ export function AnalysisPage({
               </tbody>
             </table>
 
-            <ol className="analysis-move-list" aria-label="Analiz hamleleri">
-              {movePairs.map((pair) => {
-                const blackPly = pair.black
-                return (
-                  <li key={pair.moveNumber} className="analysis-move-row">
-                    <span className="move-number">{pair.moveNumber}.</span>
-                    <button
-                      type="button"
-                      className={
-                        effectivePly === pair.white.ply
-                          ? 'analysis-move-btn analysis-move-btn--active'
-                          : 'analysis-move-btn'
-                      }
-                      aria-current={
-                        effectivePly === pair.white.ply ? 'step' : undefined
-                      }
-                      title={pair.white.label}
-                      onClick={() => selectPly(pair.white.ply)}
-                    >
-                      <span className="analysis-move-san">
-                        {pair.white.san}
-                      </span>
-                      <span
-                        className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(pair.white.label).tone}`}
-                      >
-                        <BadgeGlyph
-                          symbol={moveLabelBadge(pair.white.label).symbol}
-                        />
-                      </span>
-                    </button>
-                    {blackPly ? (
+            <div className="analysis-move-card">
+              <div className="analysis-move-table-head" aria-hidden="true">
+                <span>#</span>
+                <span>Beyaz</span>
+                <span>Siyah</span>
+              </div>
+              <ol
+                ref={moveListRef}
+                className="analysis-move-list"
+                aria-label="Analiz hamleleri"
+              >
+                {movePairs.map((pair) => {
+                  const blackPly = pair.black
+                  return (
+                    <li key={pair.moveNumber} className="analysis-move-row">
+                      <span className="move-number">{pair.moveNumber}.</span>
                       <button
                         type="button"
                         className={
-                          effectivePly === blackPly.ply
+                          effectivePly === pair.white.ply
                             ? 'analysis-move-btn analysis-move-btn--active'
                             : 'analysis-move-btn'
                         }
                         aria-current={
-                          effectivePly === blackPly.ply ? 'step' : undefined
+                          effectivePly === pair.white.ply ? 'step' : undefined
                         }
-                        title={blackPly.label}
-                        onClick={() => selectPly(blackPly.ply)}
+                        title={pair.white.label}
+                        onClick={() => selectPly(pair.white.ply)}
                       >
                         <span className="analysis-move-san">
-                          {blackPly.san}
+                          {pair.white.san}
                         </span>
                         <span
-                          className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(blackPly.label).tone}`}
+                          className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(pair.white.label).tone}`}
                         >
                           <BadgeGlyph
-                            symbol={moveLabelBadge(blackPly.label).symbol}
+                            symbol={moveLabelBadge(pair.white.label).symbol}
                           />
                         </span>
                       </button>
-                    ) : (
-                      <span />
-                    )}
-                  </li>
-                )
-              })}
-            </ol>
+                      {blackPly ? (
+                        <button
+                          type="button"
+                          className={
+                            effectivePly === blackPly.ply
+                              ? 'analysis-move-btn analysis-move-btn--active'
+                              : 'analysis-move-btn'
+                          }
+                          aria-current={
+                            effectivePly === blackPly.ply ? 'step' : undefined
+                          }
+                          title={blackPly.label}
+                          onClick={() => selectPly(blackPly.ply)}
+                        >
+                          <span className="analysis-move-san">
+                            {blackPly.san}
+                          </span>
+                          <span
+                            className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(blackPly.label).tone}`}
+                          >
+                            <BadgeGlyph
+                              symbol={moveLabelBadge(blackPly.label).symbol}
+                            />
+                          </span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            </div>
           </>
         ) : null}
-
-        <div className="analysis-imports">
-          <ChessComImport
-            fetchChessCom={fetchChessCom}
-            onSelectGame={handleSelectChessComGame}
-          />
-
-          <form className="pgn-form" onSubmit={handlePgnSubmit}>
-            <label className="settings-group-label" htmlFor="pgn-textarea">
-              PGN ile analiz
-            </label>
-            <textarea
-              id="pgn-textarea"
-              className="pgn-textarea"
-              aria-label="PGN metni"
-              placeholder="1. e4 e5 2. Nf3 …"
-              rows={3}
-              value={pgnText}
-              onChange={(event) => {
-                setPgnText(event.target.value)
-                if (pgnError) {
-                  setPgnError(null)
-                }
-              }}
-            />
-            {pgnError ? (
-              <p className="pgn-error" role="alert">
-                {pgnError}
-              </p>
-            ) : null}
-            <button type="submit" className="bot-primary-btn">
-              PGN analiz et
-            </button>
-          </form>
-        </div>
 
         {currentAnalysis ? (
           <div className="panel-footer">

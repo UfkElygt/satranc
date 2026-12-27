@@ -235,8 +235,14 @@ button {
   overflow-y: auto;
 }
 
+/* Prevent flex children inside scrollable right-panel from collapsing */
+.right-panel > * {
+  flex-shrink: 0;
+}
+
 /* Sticky Bottom-Right Action & Navigation Footer */
 .panel-footer {
+  flex-shrink: 0;
   margin-top: auto;
   position: sticky;
   bottom: -20px;
@@ -1009,24 +1015,95 @@ button {
   color: #e8e6e3;
 }
 
+.analysis-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #3c3a36;
+}
+
+.analysis-header-row .analysis-title {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.analysis-import-toggle {
+  min-height: 38px;
+  padding: 7px 13px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.analysis-import-toggle--active {
+  background-color: #343f29;
+  border-color: #7fa650;
+  color: #ffffff;
+}
+
+.analysis-best-line {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: #d8d4cd;
+}
+
+.analysis-best-line strong,
+.analysis-better strong {
+  font-weight: 800;
+  color: #b7e089;
+}
+
+.analysis-move-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  flex-shrink: 0;
+  min-height: 220px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.analysis-move-table-head {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 12px;
+  background-color: #22201d;
+  border-bottom: 1px solid #363430;
+  color: #b4b0a8;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
 .analysis-move-list {
   list-style: none;
   margin: 0;
   padding: 4px 0;
   background-color: #262421;
-  border: 1px solid #3e3c38;
-  border-radius: 7px;
-  max-height: 260px;
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: 360px;
   overflow-y: auto;
 }
 
 .analysis-move-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: 0.98rem;
+  border-bottom: 1px solid #2e2c28;
+}
+
+.analysis-move-row:last-child {
+  border-bottom: none;
 }
 
 .analysis-move-row:nth-child(even) {
@@ -1072,8 +1149,29 @@ button {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-top: 10px;
-  border-top: 1px solid #3a3834;
+  padding-top: 4px;
+}
+
+.analysis-imports--drawer {
+  padding: 14px;
+  background-color: #262421;
+  border: 1px solid #524f49;
+  border-left: 4px solid #7fa650;
+  border-radius: 7px;
+}
+
+.analysis-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #363430;
+}
+
+.analysis-drawer-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 .chesscom-import {

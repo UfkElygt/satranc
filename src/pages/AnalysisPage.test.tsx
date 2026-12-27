@@ -239,9 +239,10 @@ describe('AnalysisPage', () => {
     expect(f2Inner.style.background).toContain('rgba(196, 154, 58, 0.48)')
     expect(f3Inner.style.background).toContain('rgba(196, 154, 58, 0.48)')
 
-    // Navigate to ply 0 via İlk -> startBestMove green arrow e2->e4
+    // Navigate to ply 0 via İlk -> startBestMove green arrow e2->e4 and visible 'En iyi hamle: e4'
     await user.click(screen.getByRole('button', { name: 'İlk' }))
     expect(detail).toHaveTextContent('Başlangıç konumu')
+    expect(detail).toHaveTextContent('En iyi hamle: e4')
     expect(evalBar).toHaveTextContent('+0.2')
     expect(screen.getByRole('button', { name: 'İlk' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
@@ -275,7 +276,11 @@ describe('AnalysisPage', () => {
     expect(g2Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
     expect(g4Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
 
-    // ArrowLeft ignored when textarea is focused
+    // Import drawer auto-closes when a game is active; open via 'Oyun yükle' to test ArrowLeft ignore on focused textarea
+    expect(
+      screen.queryByRole('textbox', { name: 'PGN metni' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Oyun yükle' }))
     const textarea = screen.getByRole('textbox', { name: 'PGN metni' })
     textarea.focus()
     fireEvent.keyDown(textarea, { key: 'ArrowLeft' })
@@ -286,6 +291,7 @@ describe('AnalysisPage', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(detail).toHaveTextContent('2... Qh4#')
     expect(detail).toHaveTextContent('En iyi')
+    expect(detail).toHaveTextContent('En iyi hamle: Qh4#')
     expect(detail).not.toHaveTextContent('Daha iyisi:')
     expect(evalBar).toHaveTextContent('0-1')
     expect(
@@ -756,6 +762,12 @@ describe('AnalysisPage', () => {
     expect(detail).toHaveTextContent('1. f3')
     expect(screen.getByRole('button', { name: /Qh4#/ })).toBeInTheDocument()
 
+    // Import drawer automatically closed when match opened; reopen via 'Oyun yükle'
+    expect(
+      screen.queryByRole('textbox', { name: 'Chess.com kullanıcı adı' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Oyun yükle' }))
+
     // ArrowRight/ArrowLeft while focused in Chess.com input does NOT step the board
     usernameInput.focus()
     fireEvent.keyDown(usernameInput, { key: 'ArrowRight' })
@@ -945,6 +957,7 @@ describe('AnalysisPage', () => {
     await waitFor(() => {
       expect(evalBar).toHaveTextContent('-1.2')
     })
+    expect(varBanner).toHaveTextContent('En iyi hamle: d4')
     expect(
       container
         .querySelector('#analysis-board-board > svg marker')
