@@ -164,29 +164,30 @@ export function PuzzlePage({
   }, [engine])
 
   useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      refutationReqIdRef.current += 1
-      refutationLoadingRef.current = false
-      clearTimers()
-      ownedEngineRef.current?.terminate()
-      ownedEngineRef.current = null
-    }
-  }, [clearTimers])
-
-  useEffect(() => {
     if (engine && ownedEngineRef.current) {
       ownedEngineRef.current.terminate()
       ownedEngineRef.current = null
     }
     return () => {
+      refutationReqIdRef.current += 1
       if (engine && refutationLoadingRef.current) {
         refutationLoadingRef.current = false
         engine.cancel()
       }
     }
   }, [engine])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      refutationReqIdRef.current += 1
+      clearTimers()
+      refutationLoadingRef.current = false
+      ownedEngineRef.current?.terminate()
+      ownedEngineRef.current = null
+    }
+  }, [clearTimers])
 
   const beginPuzzle = useCallback(
     (

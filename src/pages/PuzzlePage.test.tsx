@@ -808,6 +808,84 @@ describe('PuzzlePage', () => {
     expect(container.querySelector('#puzzle-board-board > svg path')).toBeNull()
   })
 
+  it('cancels injected refutation engine on unmount and mid-search engine swap', async () => {
+    const user = userEvent.setup()
+
+    // (a) Unmounting while refutation search is pending calls engine.cancel()
+    const engineA: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove: vi.fn(() => new Promise<EngineMove | null>(() => {})),
+      cancel: vi.fn(),
+      terminate: vi.fn(),
+    }
+
+    const first = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1],
+      engine: engineA,
+    })
+
+    await user.click(getSquare(first.container, 'f6'))
+    await user.click(getSquare(first.container, 'g6'))
+    expect(engineA.bestMove).toHaveBeenCalledTimes(1)
+    expect(engineA.cancel).not.toHaveBeenCalled()
+
+    first.unmount()
+    expect(engineA.cancel).toHaveBeenCalledTimes(1)
+
+    // (b) Swapping engine prop mid-search cancels previous engine and discards late resolution
+    let resolveOld: ((move: EngineMove | null) => void) | null = null
+    const oldEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove: vi.fn(
+        () =>
+          new Promise<EngineMove | null>((resolve) => {
+            resolveOld = resolve
+          }),
+      ),
+      cancel: vi.fn(),
+      terminate: vi.fn(),
+    }
+    const newEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove: vi.fn(() => new Promise<EngineMove | null>(() => {})),
+      cancel: vi.fn(),
+      terminate: vi.fn(),
+    }
+
+    const second = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1],
+      engine: oldEngine,
+    })
+
+    await user.click(getSquare(second.container, 'f6'))
+    await user.click(getSquare(second.container, 'g6'))
+    expect(oldEngine.bestMove).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Rakibin yanıtı inceleniyor…')).toBeInTheDocument()
+
+    second.rerender(
+      <SettingsProvider>
+        <PuzzlePage
+          puzzles={[WHITE_MATE_IN_1]}
+          engine={newEngine}
+          replyDelayMs={0}
+          random={() => 0}
+          storage={second.storage}
+        />
+      </SettingsProvider>,
+    )
+
+    expect(oldEngine.cancel).toHaveBeenCalledTimes(1)
+    expect(newEngine.cancel).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveOld?.({ from: 'h7', to: 'g6' })
+    })
+
+    expect(
+      screen.queryByText('Yanlış hamle — rakip hxg6 ile vezirini alıyor.'),
+    ).toBeNull()
+    expect(
+      second.container.querySelector('#puzzle-board-board > svg path'),
+    ).toBeNull()
+  })
+
   it('handles stalemate wrong move without calling refutation engine', async () => {
     const user = userEvent.setup()
     const bestMove = vi.fn()
