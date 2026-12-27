@@ -1030,6 +1030,95 @@ button {
   color: #e8e6e3;
 }
 
+.puzzle-retry-btn {
+  width: 100%;
+  border-color: #8b3a3a;
+  font-weight: 600;
+}
+
+.puzzle-performance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+}
+
+.puzzle-performance-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e6e3;
+}
+
+.puzzle-performance-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #b5b2ad;
+}
+
+.puzzle-performance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.puzzle-performance-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.puzzle-performance-subtitle--strength {
+  color: #8fbc5a;
+}
+
+.puzzle-performance-subtitle--weakness {
+  color: #d96b6b;
+}
+
+.puzzle-performance-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.puzzle-performance-item {
+  padding: 4px 8px;
+  background-color: #302e2b;
+  border: 1px solid #3e3c38;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  color: #e8e6e3;
+}
+
+.puzzle-performance-btn {
+  width: 100%;
+  padding: 5px 8px;
+  background-color: #302e2b;
+  border: 1px solid #3e3c38;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  color: #e8e6e3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.puzzle-performance-btn:hover:not(:disabled) {
+  background-color: #3a3834;
+  border-color: #8b3a3a;
+}
+
+.puzzle-performance-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 899px) {
   .app-shell {
     grid-template-columns: 1fr;

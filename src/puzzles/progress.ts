@@ -1,14 +1,16 @@
-import type { PuzzleProgress } from './types'
+import type { PuzzleProgress, ThemeStat } from './types'
 
-export type { PuzzleProgress } from './types'
+export type { PuzzleProgress, ThemeStat } from './types'
 
 export const PUZZLE_STORAGE_KEY = 'satranc.bulmaca'
 const MAX_SOLVED_IDS = 2000
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export const DEFAULT_PROGRESS: PuzzleProgress = {
   rating: 800,
   solvedIds: [],
   streak: 0,
+  themeStats: {},
 }
 
 function cloneDefaultProgress(): PuzzleProgress {
@@ -16,7 +18,39 @@ function cloneDefaultProgress(): PuzzleProgress {
     rating: DEFAULT_PROGRESS.rating,
     solvedIds: [],
     streak: DEFAULT_PROGRESS.streak,
+    themeStats: {},
   }
+}
+
+function normalizeThemeStats(raw: unknown): Record<string, ThemeStat> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return {}
+  }
+
+  const result: Record<string, ThemeStat> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      continue
+    }
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      continue
+    }
+    const entry = value as Record<string, unknown>
+    if (
+      typeof entry.attempted !== 'number' ||
+      !Number.isFinite(entry.attempted) ||
+      entry.attempted < 0 ||
+      typeof entry.solved !== 'number' ||
+      !Number.isFinite(entry.solved) ||
+      entry.solved < 0
+    ) {
+      continue
+    }
+    const attempted = Math.floor(entry.attempted)
+    const solved = Math.min(Math.floor(entry.solved), attempted)
+    result[key] = { solved, attempted }
+  }
+  return result
 }
 
 function normalizeProgress(raw: unknown): PuzzleProgress {
@@ -47,7 +81,9 @@ function normalizeProgress(raw: unknown): PuzzleProgress {
       ? Math.floor(record.streak)
       : DEFAULT_PROGRESS.streak
 
-  return { rating, solvedIds, streak }
+  const themeStats = normalizeThemeStats(record.themeStats)
+
+  return { rating, solvedIds, streak, themeStats }
 }
 
 /**
@@ -71,6 +107,7 @@ export function saveProgress(storage: Storage, progress: PuzzleProgress): void {
     rating: progress.rating,
     solvedIds: progress.solvedIds.slice(-MAX_SOLVED_IDS),
     streak: progress.streak,
+    themeStats: normalizeThemeStats(progress.themeStats),
   }
   try {
     storage.setItem(PUZZLE_STORAGE_KEY, JSON.stringify(capped))

@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { badgeToneSquareTint } from '../analysis/classify'
+import type { Engine, EngineMove } from '../engine/engine'
 import { PUZZLE_STORAGE_KEY } from '../puzzles/progress'
 import type { Puzzle } from '../puzzles/types'
 import { SettingsProvider } from '../settings/SettingsContext'
@@ -143,13 +145,19 @@ describe('PuzzlePage', () => {
     // First wrong move
     await user.click(getSquare(container, 'c7'))
     await user.click(getSquare(container, 'c6'))
-    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Yanlış hamle — bu hamle rakibe üstünlük veriyor.'),
+    ).toBeInTheDocument()
     expect(screen.getByText('Puanın: 800')).toBeInTheDocument()
+
+    // Retry before playing another move
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }))
 
     // Second wrong move should not drop rating yet
     await user.click(getSquare(container, 'c7'))
     await user.click(getSquare(container, 'c5'))
     expect(screen.getByText('Puanın: 800')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }))
 
     // Finish puzzle for practice
     await user.click(getSquare(container, 'c7'))
@@ -234,7 +242,9 @@ describe('PuzzlePage', () => {
     // Make a wrong move (b1 -> b2) then skip -> counts as failed
     await user.click(getSquare(container, 'b1'))
     await user.click(getSquare(container, 'b2'))
-    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Yanlış hamle — bu hamle rakibe üstünlük veriyor.'),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
     expect(screen.getByText('Puanın: 785')).toBeInTheDocument()
@@ -316,7 +326,9 @@ describe('PuzzlePage', () => {
     // Wrong move c7 -> c6
     await user.click(getSquare(container, 'c7'))
     await user.click(getSquare(container, 'c6'))
-    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Yanlış hamle — bu hamle rakibe üstünlük veriyor.'),
+    ).toBeInTheDocument()
 
     // Change theme to 'fork' (both puzzles match 'fork', exited puzzle must not be re-served)
     await user.selectOptions(
@@ -527,12 +539,16 @@ describe('PuzzlePage', () => {
     // Trigger stale wrong-move feedback first
     fireEvent.click(getSquare(container, 'c7'))
     fireEvent.click(getSquare(container, 'c6'))
-    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Yanlış hamle — bu hamle rakibe üstünlük veriyor.'),
+    ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
 
     // Immediately: first solution move c7 -> c1 lands and stale feedback is cleared
-    expect(screen.queryByText('Yanlış hamle. Tekrar dene.')).toBeNull()
+    expect(
+      screen.queryByText('Yanlış hamle — bu hamle rakibe üstünlük veriyor.'),
+    ).toBeNull()
     expect(screen.queryByText('Çözüm gösterildi.')).toBeNull()
     expect(
       getSquare(container, 'c1').querySelector(
@@ -568,7 +584,7 @@ describe('PuzzlePage', () => {
     expect(screen.getByText('Çözüm gösterildi.')).toBeInTheDocument()
   })
 
-  it('shows ?? badge on wrong move destination, !! on correct/solving moves, and clears appropriately', () => {
+  it('shows ✕ badge with red tint on wrong move, ✓ badge with green tint on correct/solving moves, and clears appropriately', () => {
     vi.useFakeTimers()
     const { container } = renderPuzzlePage({
       puzzles: [BLACK_MATE_IN_2, WHITE_MATE_IN_1],
@@ -578,39 +594,55 @@ describe('PuzzlePage', () => {
     // Initially no badge
     expect(screen.queryByTestId('square-badge')).toBeNull()
 
-    // Wrong move b4 -> a3 shows ?? badge on a3
+    // Wrong move b4 -> a3 shows ✕ badge on a3 and blunder red square tint
     fireEvent.click(getSquare(container, 'b4'))
     fireEvent.click(getSquare(container, 'a3'))
     const wrongBadge = screen.getByTestId('square-badge')
     expect(wrongBadge).toHaveAttribute('data-square', 'a3')
     expect(wrongBadge).toHaveAttribute('aria-label', 'Yanlış hamle')
-    expect(wrongBadge).toHaveTextContent('??')
+    expect(wrongBadge).toHaveTextContent('✕')
+    expect(
+      getSquare(container, 'a3').querySelector<HTMLElement>(':scope > div')
+        ?.style.background,
+    ).toBe(badgeToneSquareTint('blunder'))
 
-    // Hint clears badge
+    // Hint clears badge and exits wrong attempt
     fireEvent.click(screen.getByRole('button', { name: 'İpucu' }))
     expect(screen.queryByTestId('square-badge')).toBeNull()
 
-    // Correct non-final move c7 -> c1 shows !! badge on c1 until opponent replies
+    // Correct non-final move c7 -> c1 shows ✓ badge on c1 and green square tint until opponent replies
     fireEvent.click(getSquare(container, 'c7'))
     fireEvent.click(getSquare(container, 'c1'))
     const correctBadge = screen.getByTestId('square-badge')
     expect(correctBadge).toHaveAttribute('data-square', 'c1')
     expect(correctBadge).toHaveAttribute('aria-label', 'Doğru hamle')
-    expect(correctBadge).toHaveTextContent('!!')
+    expect(correctBadge).toHaveTextContent('✓')
+    expect(
+      getSquare(container, 'c1').querySelector<HTMLElement>(':scope > div')
+        ?.style.background,
+    ).toBe(badgeToneSquareTint('best'))
 
-    // Opponent reply f2 -> f1 lands after 400ms and clears the badge
+    // Opponent reply f2 -> f1 lands after 400ms and clears the badge and green tint
     act(() => {
       vi.advanceTimersByTime(400)
     })
     expect(screen.queryByTestId('square-badge')).toBeNull()
+    expect(
+      getSquare(container, 'f1').querySelector<HTMLElement>(':scope > div')
+        ?.style.background,
+    ).not.toBe(badgeToneSquareTint('best'))
 
-    // Final solving move c1 -> f1 shows !! badge on f1 and keeps it visible
+    // Final solving move c1 -> f1 shows ✓ badge on f1 and keeps it visible
     fireEvent.click(getSquare(container, 'c1'))
     fireEvent.click(getSquare(container, 'f1'))
     const solvedBadge = screen.getByTestId('square-badge')
     expect(solvedBadge).toHaveAttribute('data-square', 'f1')
     expect(solvedBadge).toHaveAttribute('aria-label', 'Doğru hamle')
-    expect(solvedBadge).toHaveTextContent('!!')
+    expect(solvedBadge).toHaveTextContent('✓')
+    expect(
+      getSquare(container, 'f1').querySelector<HTMLElement>(':scope > div')
+        ?.style.background,
+    ).toBe(badgeToneSquareTint('best'))
 
     // Next puzzle clears the badge
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
@@ -623,9 +655,298 @@ describe('PuzzlePage', () => {
       'data-square',
       'b2',
     )
-    expect(screen.getByTestId('square-badge')).toHaveTextContent('??')
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('✕')
 
     fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
     expect(screen.queryByTestId('square-badge')).toBeNull()
+  })
+
+  it('keeps wrong move on board, queries engine for refutation, draws red arrow + explanation, and resets on Tekrar dene', async () => {
+    const user = userEvent.setup()
+    let resolveBestMove: ((move: EngineMove | null) => void) | null = null
+    const bestMove = vi.fn(
+      () =>
+        new Promise<EngineMove | null>((resolve) => {
+          resolveBestMove = resolve
+        }),
+    )
+    const cancel = vi.fn()
+    const terminate = vi.fn()
+    const mockEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove,
+      cancel,
+      terminate,
+    }
+
+    // White to move: b1->b8 is mate, wrong move b1->b2 lets Black play a6->a5 or similar, or f6->e5
+    // Better: WHITE_MATE_IN_1 after setup a7a6 has white Q on f6, R on b1. Wrong move f6->g6 lets Black capture h7xg6!
+    const { container, unmount } = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1],
+      engine: mockEngine,
+    })
+
+    // Play wrong move f6 -> g6 (Black pawn on h7 can capture hxg6)
+    await user.click(getSquare(container, 'f6'))
+    await user.click(getSquare(container, 'g6'))
+
+    // Piece stays on g6 (fenAfterWrong), red tint + ✕ badge visible
+    expect(
+      getSquare(container, 'g6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(
+      getSquare(container, 'f6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('✕')
+    expect(
+      getSquare(container, 'g6').querySelector<HTMLElement>(':scope > div')
+        ?.style.background,
+    ).toBe(badgeToneSquareTint('blunder'))
+
+    // Loading text and enabled Tekrar dene button shown immediately
+    expect(screen.getByText('Rakibin yanıtı inceleniyor…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled()
+    expect(bestMove).toHaveBeenCalledTimes(1)
+
+    // Board does not allow further moves while in wrongAttempt
+    await user.click(getSquare(container, 'b1'))
+    await user.click(getSquare(container, 'b8'))
+    expect(
+      getSquare(container, 'b8').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+
+    // Resolve refutation: h7 -> g6 (hxg6 capturing white queen)
+    await act(async () => {
+      resolveBestMove?.({ from: 'h7', to: 'g6' })
+    })
+
+    expect(
+      screen.getByText('Yanlış hamle — rakip hxg6 ile vezirini alıyor.'),
+    ).toBeInTheDocument()
+    const arrowsSvg = container.querySelector('#puzzle-board-board > svg')
+    expect(arrowsSvg).not.toBeNull()
+    expect(arrowsSvg?.querySelector('path')).toHaveAttribute(
+      'stroke',
+      '#e05a4f',
+    )
+    expect(arrowsSvg?.querySelector('marker polygon')).toHaveAttribute(
+      'fill',
+      '#e05a4f',
+    )
+
+    // Click Tekrar dene -> reverts board to session.fen, clears arrow & badge
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+    expect(
+      getSquare(container, 'f6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(
+      getSquare(container, 'g6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+    expect(container.querySelector('#puzzle-board-board > svg path')).toBeNull()
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tekrar dene' })).toBeNull()
+
+    // Now player can solve with b1 -> b8
+    await user.click(getSquare(container, 'b1'))
+    await user.click(getSquare(container, 'b8'))
+    expect(screen.getByText('Çözüldü!')).toBeInTheDocument()
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('✓')
+
+    // Provided engine must not be terminated on unmount
+    unmount()
+    expect(terminate).not.toHaveBeenCalled()
+  })
+
+  it('cancels in-flight refutation when Tekrar dene or other controls are clicked', async () => {
+    const user = userEvent.setup()
+    let resolveBestMove: ((move: EngineMove | null) => void) | null = null
+    const bestMove = vi.fn(
+      () =>
+        new Promise<EngineMove | null>((resolve) => {
+          resolveBestMove = resolve
+        }),
+    )
+    const cancel = vi.fn()
+    const mockEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove,
+      cancel,
+      terminate: vi.fn(),
+    }
+
+    const { container } = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1],
+      engine: mockEngine,
+    })
+
+    await user.click(getSquare(container, 'f6'))
+    await user.click(getSquare(container, 'g6'))
+    expect(screen.getByText('Rakibin yanıtı inceleniyor…')).toBeInTheDocument()
+
+    // Click Tekrar dene while engine is still thinking
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+
+    // Late resolution must be ignored
+    await act(async () => {
+      resolveBestMove?.({ from: 'h7', to: 'g6' })
+    })
+    expect(
+      screen.queryByText('Yanlış hamle — rakip hxg6 ile vezirini alıyor.'),
+    ).toBeNull()
+    expect(container.querySelector('#puzzle-board-board > svg path')).toBeNull()
+  })
+
+  it('handles stalemate wrong move without calling refutation engine', async () => {
+    const user = userEvent.setup()
+    const bestMove = vi.fn()
+    const mockEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove,
+      cancel: vi.fn(),
+      terminate: vi.fn(),
+    }
+    const stalematePuzzle: Puzzle = {
+      id: 'p-stalemate',
+      fen: '6k1/8/6K1/5Q2/8/8/8/8 b - - 0 1',
+      moves: ['g8h8', 'f5f8'],
+      rating: 800,
+      themes: ['mateIn1'],
+    }
+
+    const { container } = renderPuzzlePage({
+      puzzles: [stalematePuzzle],
+      engine: mockEngine,
+    })
+
+    // f5 -> f7 stalemates Black king on h8
+    await user.click(getSquare(container, 'f5'))
+    await user.click(getSquare(container, 'f7'))
+
+    expect(bestMove).not.toHaveBeenCalled()
+    expect(
+      screen.getByText('Yanlış hamle — bu hamle berabere bırakıyor.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled()
+  })
+
+  it('falls back gracefully when refutation engine rejects or resolves null', async () => {
+    const user = userEvent.setup()
+    const mockEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> = {
+      bestMove: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('worker crashed'))
+        .mockResolvedValueOnce(null),
+      cancel: vi.fn(),
+      terminate: vi.fn(),
+    }
+
+    const { container } = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1],
+      engine: mockEngine,
+    })
+
+    // First wrong move: engine rejects
+    await user.click(getSquare(container, 'f6'))
+    await user.click(getSquare(container, 'g6'))
+    expect(
+      await screen.findByText(
+        'Yanlış hamle — bu hamle rakibe üstünlük veriyor.',
+      ),
+    ).toBeInTheDocument()
+    expect(container.querySelector('#puzzle-board-board > svg path')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Tekrar dene' }))
+
+    // Second wrong move: engine resolves null
+    await user.click(getSquare(container, 'b1'))
+    await user.click(getSquare(container, 'b2'))
+    expect(
+      await screen.findByText(
+        'Yanlış hamle — bu hamle rakibe üstünlük veriyor.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled()
+  })
+
+  it('records themeStats on solve, displays Konu performansın strengths, and filters on weak theme click', async () => {
+    const user = userEvent.setup()
+    const storage = createMemoryStorage()
+    const { container, unmount } = renderPuzzlePage({
+      puzzles: [WHITE_MATE_IN_1, FORK_PUZZLE],
+      storage,
+    })
+
+    const perfSection = screen.getByLabelText('Konu performansın')
+    expect(
+      within(perfSection).getByText(
+        'Birkaç bulmaca çözdükçe güçlü olduğun konular burada görünür.',
+      ),
+    ).toBeInTheDocument()
+
+    // Solve WHITE_MATE_IN_1 (themes: mateIn1, backRankMate)
+    await user.click(getSquare(container, 'b1'))
+    await user.click(getSquare(container, 'b8'))
+    expect(screen.getByText('Çözüldü!')).toBeInTheDocument()
+
+    // Storage has updated themeStats
+    const stored = JSON.parse(storage.getItem(PUZZLE_STORAGE_KEY)!)
+    expect(stored.themeStats).toEqual({
+      mateIn1: { solved: 1, attempted: 1 },
+      backRankMate: { solved: 1, attempted: 1 },
+    })
+
+    // Konu performansın now displays Güçlü yönlerin with 1 hamlede mat (%100 · 1/1)
+    expect(within(perfSection).getByText('Güçlü yönlerin')).toBeInTheDocument()
+    expect(
+      within(perfSection).getByText('1 hamlede mat (%100 · 1/1)'),
+    ).toBeInTheDocument()
+    unmount()
+
+    // Pre-seed storage with a weak theme (fork: 0/2) and a strong theme (mateIn1: 3/3)
+    const seededStorage = createMemoryStorage()
+    seededStorage.setItem(
+      PUZZLE_STORAGE_KEY,
+      JSON.stringify({
+        rating: 800,
+        solvedIds: [],
+        streak: 0,
+        themeStats: {
+          mateIn1: { solved: 3, attempted: 3 },
+          fork: { solved: 0, attempted: 2 },
+        },
+      }),
+    )
+
+    renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2, FORK_PUZZLE],
+      storage: seededStorage,
+    })
+
+    const seededPerf = screen.getByLabelText('Konu performansın')
+    expect(
+      within(seededPerf).getByText('1 hamlede mat (%100 · 3/3)'),
+    ).toBeInTheDocument()
+    expect(within(seededPerf).getByText('Geliştirilebilir')).toBeInTheDocument()
+
+    const weakBtn = within(seededPerf).getByRole('button', {
+      name: 'Çatal (%0 · 0/2)',
+    })
+    await user.click(weakBtn)
+
+    // Clicking weak theme switches the theme select to 'fork' and loads FORK_PUZZLE (White to move)
+    expect(screen.getByRole('combobox', { name: 'Konu' })).toHaveValue('fork')
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
   })
 })
