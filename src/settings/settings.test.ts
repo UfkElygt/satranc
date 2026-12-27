@@ -14,14 +14,16 @@ describe('settings', () => {
       highlight: 'sari',
       showMoveDots: true,
       showCoordinates: true,
+      soundEnabled: true,
     })
   })
 
   it('round trip', () => {
-    const updated = { ...DEFAULT_SETTINGS, boardTheme: 'mavi' }
+    const updated = { ...DEFAULT_SETTINGS, boardTheme: 'mavi', soundEnabled: false }
     saveSettings(localStorage, updated)
     expect(loadSettings(localStorage)).toEqual(updated)
     expect(loadSettings(localStorage).boardTheme).toBe('mavi')
+    expect(loadSettings(localStorage).soundEnabled).toBe(false)
   })
 
   it('corrupt storage falls back', () => {
@@ -34,6 +36,7 @@ describe('settings', () => {
       highlight: 'sari',
       showMoveDots: true,
       showCoordinates: true,
+      soundEnabled: true,
     })
 
     localStorage.setItem(
@@ -43,6 +46,7 @@ describe('settings', () => {
         highlight: 'invalid',
         showMoveDots: 'yes',
         showCoordinates: 0,
+        soundEnabled: 'no',
       }),
     )
     expect(loadSettings(localStorage)).toEqual({
@@ -50,6 +54,26 @@ describe('settings', () => {
       highlight: 'sari',
       showMoveDots: true,
       showCoordinates: true,
+      soundEnabled: true,
+    })
+  })
+
+  it('legacy JSON missing soundEnabled migrates with soundEnabled true', () => {
+    localStorage.setItem(
+      'satranc.ayarlar',
+      JSON.stringify({
+        boardTheme: 'gri',
+        highlight: 'mavi',
+        showMoveDots: false,
+        showCoordinates: false,
+      }),
+    )
+    expect(loadSettings(localStorage)).toEqual({
+      boardTheme: 'gri',
+      highlight: 'mavi',
+      showMoveDots: false,
+      showCoordinates: false,
+      soundEnabled: true,
     })
   })
 

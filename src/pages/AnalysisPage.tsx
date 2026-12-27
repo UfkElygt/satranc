@@ -29,6 +29,8 @@ import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
+import { classifyMoveSound, playSound } from '../game/sound'
+import { useSettings } from '../settings/SettingsContext'
 
 export type AnalysisGameInput = {
   id: number
@@ -85,6 +87,7 @@ export function AnalysisPage({
   isActive = true,
   fetchChessCom = fetchChessComGames,
 }: AnalysisPageProps) {
+  const { settings } = useSettings()
   const ownedEngineRef = useRef<Engine | null>(null)
 
   const internalEngine = useMemo<Engine>(() => {
@@ -238,21 +241,38 @@ export function AnalysisPage({
   const effectivePly = currentAnalysis
     ? Math.min(Math.max(rawSelectedPly, 0), maxPly)
     : 0
+  const effectivePlyRef = useRef<number>(effectivePly)
+  useEffect(() => {
+    effectivePlyRef.current = effectivePly
+  }, [effectivePly])
 
   const selectPly = useCallback(
     (ply: number) => {
       if (!job) return
+      const prevPly = effectivePlyRef.current
+      effectivePlyRef.current = ply
       setShowBeforeState(null)
       setSelectedPlyState({ jobId: job.jobId, ply })
+      if (ply >= 1 && ply !== prevPly && currentAnalysis) {
+        const target = currentAnalysis.plies[ply - 1]
+        if (target) {
+          playSound(
+            classifyMoveSound(
+              { san: target.san },
+              { isGameOver: target.scoreAfter.type === 'checkmate' },
+            ),
+            settings.soundEnabled,
+          )
+        }
+      }
     },
-    [job],
+    [currentAnalysis, job, settings.soundEnabled],
   )
 
   useEffect(() => {
     if (!isActive || !currentAnalysis || !job) {
       return
     }
-    const activeJobId = job.jobId
     const totalPlies = currentAnalysis.plies.length
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -271,28 +291,10 @@ export function AnalysisPage({
       }
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
-        setShowBeforeState(null)
-        setSelectedPlyState((prev) => {
-          const base =
-            prev && prev.jobId === activeJobId
-              ? prev.ply
-              : totalPlies > 0
-                ? 1
-                : 0
-          return { jobId: activeJobId, ply: Math.max(0, base - 1) }
-        })
+        selectPly(Math.max(0, effectivePlyRef.current - 1))
       } else if (event.key === 'ArrowRight') {
         event.preventDefault()
-        setShowBeforeState(null)
-        setSelectedPlyState((prev) => {
-          const base =
-            prev && prev.jobId === activeJobId
-              ? prev.ply
-              : totalPlies > 0
-                ? 1
-                : 0
-          return { jobId: activeJobId, ply: Math.min(totalPlies, base + 1) }
-        })
+        selectPly(Math.min(totalPlies, effectivePlyRef.current + 1))
       }
     }
 
@@ -300,7 +302,7 @@ export function AnalysisPage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [currentAnalysis, isActive, job])
+  }, [currentAnalysis, isActive, job, selectPly])
 
   const selectedAnalyzedPly: AnalyzedPly | null =
     currentAnalysis && effectivePly >= 1

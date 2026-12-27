@@ -269,4 +269,40 @@ describe('App shell', () => {
 
     unmount()
   })
+
+  it('toggles sound via small sidebar mute button and persists soundEnabled', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App />)
+
+    const muteBtn = screen.getByRole('button', { name: 'Sesi kapat' })
+    expect(muteBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(muteBtn)
+
+    const unmuteBtn = screen.getByRole('button', { name: 'Sesi aç' })
+    expect(unmuteBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('satranc.ayarlar')).toContain(
+      '"soundEnabled":false',
+    )
+
+    // Verify SettingsPage checkbox reflects the same muted state
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    expect(
+      screen.getByRole('checkbox', { name: 'Ses efektleri' }),
+    ).not.toBeChecked()
+
+    // Toggle sound back on via sidebar button
+    await user.click(unmuteBtn)
+    expect(screen.getByRole('button', { name: 'Sesi kapat' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(localStorage.getItem('satranc.ayarlar')).toContain(
+      '"soundEnabled":true',
+    )
+    expect(
+      screen.getByRole('checkbox', { name: 'Ses efektleri' }),
+    ).toBeChecked()
+  })
 })

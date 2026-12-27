@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { badgeToneSquareTint } from '../analysis/classify'
 import {
@@ -6,6 +7,7 @@ import {
   type BoardMove,
   type SquareBadge,
 } from '../components/Board'
+import { classifyMoveSound, playSound, type SoundType } from '../game/sound'
 import {
   getNextLesson,
   isLessonUnlocked,
@@ -27,6 +29,7 @@ import {
   type LessonSession,
 } from '../learn/session'
 import type { Lesson } from '../learn/types'
+import { useSettings } from '../settings/SettingsContext'
 
 export type LearnPageProps = {
   storage?: Storage
@@ -52,10 +55,46 @@ function getDefaultStorage(): Storage | undefined {
   }
 }
 
+function classifyBoardMove(
+  fen: string,
+  move: { from: string; to: string; promotion?: string },
+): SoundType {
+  try {
+    const chess = new Chess(fen)
+    const applied = chess.move({
+      from: move.from,
+      to: move.to,
+      promotion: move.promotion,
+    })
+    if (!applied) return 'move'
+    return classifyMoveSound(applied, {
+      inCheck: chess.inCheck(),
+      isGameOver: chess.isGameOver(),
+    })
+  } catch {
+    return 'move'
+  }
+}
+
+function classifyUciMove(fen: string, uci: string | undefined): SoundType {
+  if (!uci || uci.length < 4) return 'move'
+  return classifyBoardMove(fen, {
+    from: uci.slice(0, 2),
+    to: uci.slice(2, 4),
+    promotion: uci.length > 4 ? uci[4] : undefined,
+  })
+}
+
 export function LearnPage({
   storage,
   replyDelayMs = DEFAULT_REPLY_DELAY_MS,
 }: LearnPageProps) {
+  const { settings } = useSettings()
+  const soundEnabledRef = useRef<boolean>(settings.soundEnabled)
+  useEffect(() => {
+    soundEnabledRef.current = settings.soundEnabled
+  }, [settings.soundEnabled])
+
   const activeStorage = useMemo(
     () => storage ?? getDefaultStorage(),
     [storage],
@@ -204,6 +243,7 @@ export function LearnPage({
         if (res.session.mistakes <= session.mistakes) {
           return false
         }
+        playSound('wrong', settings.soundEnabled)
         setSession(res.session)
         setWrongMove({ from: move.from, to: move.to })
         setMoveBadge(null)
@@ -215,6 +255,7 @@ export function LearnPage({
         return false
       }
 
+      playSound(classifyBoardMove(session.fen, move), settings.soundEnabled)
       setSession(res.session)
       setWrongMove(null)
       setHintLevel(0)
@@ -237,7 +278,12 @@ export function LearnPage({
       if (res.session.awaitingReply) {
         const pendingSession = res.session
         scheduleTimer(() => {
+          const replySound = classifyUciMove(
+            pendingSession.fen,
+            activeLesson.steps[pendingSession.stepIndex]?.reply,
+          )
           const replied = applyLessonReply(pendingSession)
+          playSound(replySound, soundEnabledRef.current)
           setSession(replied)
           if (replied.status === 'completed') {
             completeLesson(replied.lesson.id)
@@ -257,6 +303,7 @@ export function LearnPage({
       replyDelayMs,
       scheduleTimer,
       session,
+      settings.soundEnabled,
     ],
   )
 

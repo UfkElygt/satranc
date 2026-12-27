@@ -9,6 +9,7 @@ import {
 } from '../components/Board'
 import { Engine, type EngineMove } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
+import { classifyMoveSound, playSound, type SoundType } from '../game/sound'
 import { loadPuzzles } from '../puzzles/loadPuzzles'
 import {
   DEFAULT_PROGRESS,
@@ -33,6 +34,7 @@ import {
 import { recordThemeResult, summarizeThemeStrengths } from '../puzzles/stats'
 import { THEME_FILTERS } from '../puzzles/themes'
 import type { Puzzle } from '../puzzles/types'
+import { useSettings } from '../settings/SettingsContext'
 
 export type PuzzlePageProps = {
   puzzles?: Puzzle[]
@@ -71,6 +73,36 @@ function formatDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : `${delta}`
 }
 
+function classifyBoardMove(
+  fen: string,
+  move: { from: string; to: string; promotion?: string },
+): SoundType {
+  try {
+    const chess = new Chess(fen)
+    const applied = chess.move({
+      from: move.from,
+      to: move.to,
+      promotion: move.promotion,
+    })
+    if (!applied) return 'move'
+    return classifyMoveSound(applied, {
+      inCheck: chess.inCheck(),
+      isGameOver: chess.isGameOver(),
+    })
+  } catch {
+    return 'move'
+  }
+}
+
+function classifyUciMove(fen: string, uci: string | undefined): SoundType {
+  if (!uci || uci.length < 4) return 'move'
+  return classifyBoardMove(fen, {
+    from: uci.slice(0, 2),
+    to: uci.slice(2, 4),
+    promotion: uci.length > 4 ? uci[4] : undefined,
+  })
+}
+
 export function PuzzlePage({
   puzzles: puzzlesProp,
   loader = loadPuzzles,
@@ -79,6 +111,12 @@ export function PuzzlePage({
   replyDelayMs = DEFAULT_REPLY_DELAY_MS,
   random = Math.random,
 }: PuzzlePageProps) {
+  const { settings } = useSettings()
+  const soundEnabledRef = useRef<boolean>(settings.soundEnabled)
+  useEffect(() => {
+    soundEnabledRef.current = settings.soundEnabled
+  }, [settings.soundEnabled])
+
   const activeStorage = useMemo(
     () => storage ?? getDefaultStorage(),
     [storage],
@@ -187,6 +225,7 @@ export function PuzzlePage({
     if (puzzlesProp && setupDelayMs > 0) {
       scheduleTimer(() => {
         setSetupPending(false)
+        playSound('move', soundEnabledRef.current)
       }, setupDelayMs)
     }
     return () => {
@@ -234,6 +273,7 @@ export function PuzzlePage({
         setSetupPending(true)
         scheduleTimer(() => {
           setSetupPending(false)
+          playSound('move', soundEnabledRef.current)
         }, setupDelayMs)
       } else {
         setSetupPending(false)
@@ -345,6 +385,7 @@ export function PuzzlePage({
         const fenAfterWrong = chessAfterWrong.fen()
         const played = { from: move.from, to: move.to }
 
+        playSound('wrong', settings.soundEnabled)
         setSession(res.session)
         setFeedback('wrong')
         setHintLevel(0)
@@ -444,6 +485,7 @@ export function PuzzlePage({
         return true
       }
 
+      playSound(classifyBoardMove(session.fen, move), settings.soundEnabled)
       setHintLevel(0)
       setSession(res.session)
       setMoveBadge({
@@ -470,7 +512,12 @@ export function PuzzlePage({
       setReplyPending(true)
       const pendingSession = res.session
       scheduleTimer(() => {
+        const replySound = classifyUciMove(
+          pendingSession.fen,
+          pendingSession.puzzle.moves[pendingSession.ply],
+        )
         const replied = opponentReply(pendingSession)
+        playSound(replySound, soundEnabledRef.current)
         setSession(replied)
         setReplyPending(false)
         if (replied.status !== 'solved') {
@@ -494,6 +541,7 @@ export function PuzzlePage({
       replyDelayMs,
       scheduleTimer,
       session,
+      settings.soundEnabled,
       usedHint,
       wrongAttempt,
     ],
@@ -539,6 +587,7 @@ export function PuzzlePage({
         return
       }
 
+      const stepSound = classifyUciMove(cur.fen, cur.puzzle.moves[cur.ply])
       const chess = new Chess(cur.fen)
       let next: PuzzleSession
       if (chess.turn() === cur.playerColor) {
@@ -552,6 +601,7 @@ export function PuzzlePage({
         next = opponentReply(cur)
       }
 
+      playSound(stepSound, soundEnabledRef.current)
       setSession(next)
 
       if (next.status === 'solved' || next.ply >= next.puzzle.moves.length) {
