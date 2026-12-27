@@ -177,44 +177,6 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
           </div>
         </fieldset>
 
-        <button
-          type="button"
-          className="bot-primary-btn"
-          onClick={handleNewGame}
-        >
-          Yeni oyun
-        </button>
-
-        <div className="bot-actions">
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={undo}
-            disabled={!canUndo}
-          >
-            Geri al
-          </button>
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={showHint}
-            disabled={!canHint}
-          >
-            İpucu
-          </button>
-        </div>
-
-        {onAnalyze && !result.over ? (
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={handleAnalyze}
-            disabled={sans.length === 0}
-          >
-            Oyunu analiz et
-          </button>
-        ) : null}
-
         {thinking ? (
           <p className="bot-thinking" role="status">
             Bot düşünüyor…
@@ -261,6 +223,46 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
         ) : null}
 
         <MoveList sans={sans} />
+
+        <div className="panel-footer">
+          <div className="bot-actions">
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={undo}
+              disabled={!canUndo}
+            >
+              Geri al
+            </button>
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={showHint}
+              disabled={!canHint}
+            >
+              İpucu
+            </button>
+          </div>
+
+          {onAnalyze && !result.over ? (
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={handleAnalyze}
+              disabled={sans.length === 0}
+            >
+              Oyunu analiz et
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            className="bot-primary-btn"
+            onClick={handleNewGame}
+          >
+            Yeni oyun
+          </button>
+        </div>
       </aside>
     </>
   )

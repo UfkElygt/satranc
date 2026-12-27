@@ -484,13 +484,15 @@ export function LearnPage({
                     </p>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  className="bot-primary-btn"
-                  onClick={handleStartPractice}
-                >
-                  Alıştırmaya geç
-                </button>
+                <div className="panel-footer">
+                  <button
+                    type="button"
+                    className="bot-primary-btn"
+                    onClick={handleStartPractice}
+                  >
+                    Alıştırmaya geç
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -523,51 +525,53 @@ export function LearnPage({
                   </div>
                 ) : null}
 
-                <div className="learn-actions">
-                  <button
-                    type="button"
-                    className="bot-action-btn"
-                    onClick={handleHint}
-                    disabled={!canInteract}
-                  >
-                    İpucu
-                  </button>
-                  <button
-                    type="button"
-                    className="bot-action-btn"
-                    onClick={handleRestartPractice}
-                  >
-                    Tekrar başlat
-                  </button>
-                  <button
-                    type="button"
-                    className="bot-action-btn learn-actions-full"
-                    onClick={handleBackToIntro}
-                  >
-                    Anlatıma dön
-                  </button>
-                </div>
-
-                {session?.status === 'completed' ? (
-                  <div className="learn-complete-actions">
-                    {nextLesson ? (
+                <div className="panel-footer">
+                  {session?.status === 'completed' ? (
+                    <div className="learn-complete-actions">
+                      {nextLesson ? (
+                        <button
+                          type="button"
+                          className="bot-primary-btn"
+                          onClick={handleNextLesson}
+                        >
+                          Sonraki ders
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        className="bot-primary-btn"
-                        onClick={handleNextLesson}
+                        className="bot-action-btn"
+                        onClick={handleBackToList}
                       >
-                        Sonraki ders
+                        Ders listesi
                       </button>
-                    ) : null}
+                    </div>
+                  ) : null}
+
+                  <div className="learn-actions">
                     <button
                       type="button"
                       className="bot-action-btn"
-                      onClick={handleBackToList}
+                      onClick={handleHint}
+                      disabled={!canInteract}
                     >
-                      Ders listesi
+                      İpucu
+                    </button>
+                    <button
+                      type="button"
+                      className="bot-action-btn"
+                      onClick={handleRestartPractice}
+                    >
+                      Tekrar başlat
+                    </button>
+                    <button
+                      type="button"
+                      className="bot-action-btn learn-actions-full"
+                      onClick={handleBackToIntro}
+                    >
+                      Anlatıma dön
                     </button>
                   </div>
-                ) : null}
+                </div>
               </>
             )}
           </div>

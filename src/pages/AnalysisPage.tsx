@@ -840,47 +840,6 @@ export function AnalysisPage({
               )}
             </div>
 
-            <div className="analysis-nav">
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly <= 0}
-                onClick={() => selectPly(0)}
-              >
-                İlk
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly <= 0 && !inVariation}
-                onClick={() => {
-                  if (inVariation) {
-                    handleUndoVariation()
-                  } else {
-                    selectPly(Math.max(0, effectivePly - 1))
-                  }
-                }}
-              >
-                Önceki
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly >= maxPly}
-                onClick={() => selectPly(Math.min(maxPly, effectivePly + 1))}
-              >
-                Sonraki
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly >= maxPly}
-                onClick={() => selectPly(maxPly)}
-              >
-                Son
-              </button>
-            </div>
-
             <table className="analysis-summary" aria-label="Hamle özeti">
               <thead>
                 <tr>
@@ -1011,6 +970,51 @@ export function AnalysisPage({
             </button>
           </form>
         </div>
+
+        {currentAnalysis ? (
+          <div className="panel-footer">
+            <div className="analysis-nav">
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly <= 0}
+                onClick={() => selectPly(0)}
+              >
+                İlk
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly <= 0 && !inVariation}
+                onClick={() => {
+                  if (inVariation) {
+                    handleUndoVariation()
+                  } else {
+                    selectPly(Math.max(0, effectivePly - 1))
+                  }
+                }}
+              >
+                Önceki
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly >= maxPly}
+                onClick={() => selectPly(Math.min(maxPly, effectivePly + 1))}
+              >
+                Sonraki
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly >= maxPly}
+                onClick={() => selectPly(maxPly)}
+              >
+                Son
+              </button>
+            </div>
+          </div>
+        ) : null}
       </aside>
     </>
   )

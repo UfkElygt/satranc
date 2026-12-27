@@ -841,43 +841,6 @@ export function PuzzlePage({
               {statusText}
             </p>
 
-            {wrongAttempt ? (
-              <button
-                type="button"
-                className="bot-action-btn puzzle-retry-btn"
-                onClick={handleRetryMove}
-              >
-                Tekrar dene
-              </button>
-            ) : null}
-
-            <div className="puzzle-actions">
-              <button
-                type="button"
-                className="bot-action-btn"
-                onClick={handleHint}
-                disabled={!canInteract}
-              >
-                İpucu
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                onClick={handleShowSolution}
-                disabled={!canInteract}
-              >
-                Çözümü göster
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="bot-primary-btn"
-              onClick={handleNextPuzzle}
-            >
-              Sonraki bulmaca
-            </button>
-
             {ended ? (
               <div className="puzzle-meta">
                 <p className="puzzle-meta-rating">
@@ -947,6 +910,47 @@ export function PuzzlePage({
             </>
           )}
         </section>
+
+        {!loading && !loadError && session ? (
+          <div className="panel-footer">
+            {wrongAttempt ? (
+              <button
+                type="button"
+                className="bot-action-btn puzzle-retry-btn"
+                onClick={handleRetryMove}
+              >
+                Tekrar dene
+              </button>
+            ) : null}
+
+            <div className="puzzle-actions">
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleHint}
+                disabled={!canInteract}
+              >
+                İpucu
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleShowSolution}
+                disabled={!canInteract}
+              >
+                Çözümü göster
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="bot-primary-btn"
+              onClick={handleNextPuzzle}
+            >
+              Sonraki bulmaca
+            </button>
+          </div>
+        ) : null}
       </aside>
     </>
   )
