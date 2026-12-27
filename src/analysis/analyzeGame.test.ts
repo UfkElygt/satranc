@@ -130,6 +130,7 @@ describe('analyzeGame', () => {
     })
 
     expect(result).not.toBeNull()
+    expect(result!.startBestMove).toEqual({ from: 'e2', to: 'e4' })
     expect(evaluate).toHaveBeenCalledTimes(4)
     expect(evaluate).not.toHaveBeenCalledWith(fenAfterQh4, expect.anything())
     expect(evaluate).toHaveBeenCalledWith(startFen, { depth: 12 })
@@ -142,10 +143,13 @@ describe('analyzeGame', () => {
     ])
 
     const g4Ply = result!.plies[2]
+    expect(result!.plies[0].bestMoveAfter).toEqual({ from: 'e7', to: 'e5' })
+    expect(result!.plies[1].bestMoveAfter).toEqual({ from: 'd2', to: 'd4' })
     expect(g4Ply.san).toBe('g4')
     expect(g4Ply.label).toBe('Büyük hata')
     expect(g4Ply.bestMove).toEqual({ from: 'd2', to: 'd4' })
     expect(g4Ply.bestSan).toBe('d4')
+    expect(g4Ply.bestMoveAfter).toEqual({ from: 'd8', to: 'h4' })
 
     const matePly = result!.plies[3]
     expect(matePly.ply).toBe(4)
@@ -154,6 +158,7 @@ describe('analyzeGame', () => {
     expect(matePly.san).toBe('Qh4#')
     expect(matePly.scoreAfter).toEqual({ type: 'checkmate', winner: 'b' })
     expect(matePly.label).toBe('En iyi')
+    expect(matePly.bestMoveAfter).toBeNull()
 
     expect(result!.counts.w['Büyük hata']).toBe(1)
     expect(result!.counts.b['En iyi']).toBe(2)
@@ -182,6 +187,7 @@ describe('analyzeGame', () => {
     expect(evaluate).toHaveBeenCalledTimes(8)
     expect(evaluate).not.toHaveBeenCalledWith(terminalDrawFen, expect.anything())
     expect(result!.plies[7].scoreAfter).toEqual({ type: 'cp', value: 0 })
+    expect(result!.plies[7].bestMoveAfter).toBeNull()
   })
 
   it('evaluates startFen and reports (0, 0) when sans is empty', async () => {
@@ -203,6 +209,7 @@ describe('analyzeGame', () => {
     expect(result).toEqual({
       startFen: new Chess().fen(),
       startScore: { type: 'cp', value: 25 },
+      startBestMove: { from: 'e2', to: 'e4' },
       plies: [],
       counts: {
         w: { 'En iyi': 0, İyi: 0, Hatalı: 0, Hata: 0, 'Büyük hata': 0 },

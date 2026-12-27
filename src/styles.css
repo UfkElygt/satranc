@@ -131,6 +131,7 @@ button {
   width: min(100%, calc(100vh - 32px));
   max-width: 1100px;
   aspect-ratio: 1 / 1;
+  overflow: visible;
 }
 
 .board-badge-slot {
@@ -143,18 +144,22 @@ button {
 
 .board-square-badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: -14%;
+  right: -14%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 4px;
-  border-radius: 999px;
+  width: 34%;
+  height: 34%;
+  min-width: 22px;
+  min-height: 22px;
+  max-width: 34px;
+  max-height: 34px;
+  padding: 0;
+  border-radius: 9999px;
   border: 2px solid #262421;
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: clamp(0.68rem, 1.3vw, 0.92rem);
   font-weight: 800;
   line-height: 1;
   user-select: none;
@@ -1027,6 +1032,95 @@ button {
   color: #e8e6e3;
 }
 
+.puzzle-retry-btn {
+  width: 100%;
+  border-color: #8b3a3a;
+  font-weight: 600;
+}
+
+.puzzle-performance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+}
+
+.puzzle-performance-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e6e3;
+}
+
+.puzzle-performance-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #b5b2ad;
+}
+
+.puzzle-performance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.puzzle-performance-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.puzzle-performance-subtitle--strength {
+  color: #8fbc5a;
+}
+
+.puzzle-performance-subtitle--weakness {
+  color: #d96b6b;
+}
+
+.puzzle-performance-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.puzzle-performance-item {
+  padding: 4px 8px;
+  background-color: #302e2b;
+  border: 1px solid #3e3c38;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  color: #e8e6e3;
+}
+
+.puzzle-performance-btn {
+  width: 100%;
+  padding: 5px 8px;
+  background-color: #302e2b;
+  border: 1px solid #3e3c38;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  color: #e8e6e3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.puzzle-performance-btn:hover:not(:disabled) {
+  background-color: #3a3834;
+  border-color: #8b3a3a;
+}
+
+.puzzle-performance-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 899px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -1082,7 +1176,7 @@ button {
 
   .board-square-badge {
     min-width: 20px;
-    height: 20px;
+    min-height: 20px;
     font-size: 0.65rem;
   }
 

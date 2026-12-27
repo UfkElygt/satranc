@@ -24,8 +24,14 @@ export type PuzzleSession = {
   lastMove: { from: string; to: string } | null
 }
 
+export type ThemeStat = {
+  solved: number
+  attempted: number
+}
+
 export type PuzzleProgress = {
   rating: number
   solvedIds: string[]
   streak: number
+  themeStats: Record<string, ThemeStat>
 }

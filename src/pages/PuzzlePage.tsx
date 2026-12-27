@@ -1,6 +1,14 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Board, type BoardMove, type SquareBadge } from '../components/Board'
+import { badgeToneSquareTint } from '../analysis/classify'
+import {
+  Board,
+  type BoardArrow,
+  type BoardMove,
+  type SquareBadge,
+} from '../components/Board'
+import { Engine, type EngineMove } from '../engine/engine'
+import type { BotLevel } from '../engine/levels'
 import { loadPuzzles } from '../puzzles/loadPuzzles'
 import {
   DEFAULT_PROGRESS,
@@ -9,6 +17,10 @@ import {
   type PuzzleProgress,
 } from '../puzzles/progress'
 import { updateRating, type RatingOutcome } from '../puzzles/rating'
+import {
+  describeRefutation,
+  type WrongMoveRefutation,
+} from '../puzzles/refutation'
 import { pickPuzzle } from '../puzzles/select'
 import {
   expectedMove,
@@ -18,6 +30,7 @@ import {
   startSession,
   type PuzzleSession,
 } from '../puzzles/session'
+import { recordThemeResult, summarizeThemeStrengths } from '../puzzles/stats'
 import { THEME_FILTERS } from '../puzzles/themes'
 import type { Puzzle } from '../puzzles/types'
 
@@ -25,6 +38,7 @@ export type PuzzlePageProps = {
   puzzles?: Puzzle[]
   loader?: () => Promise<Puzzle[]>
   storage?: Storage
+  engine?: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'>
   replyDelayMs?: number
   random?: () => number
   isActive?: boolean
@@ -32,7 +46,18 @@ export type PuzzlePageProps = {
 
 type FeedbackState = 'idle' | 'correct' | 'wrong' | 'solved' | 'solution'
 
+type WrongAttemptState = WrongMoveRefutation & {
+  loading: boolean
+}
+
 const DEFAULT_REPLY_DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 400
+const REFUTATION_LEVEL: BotLevel = {
+  id: 'refutation',
+  name: 'Refutation',
+  skill: 20,
+  depth: 8,
+}
+const REFUTATION_ARROW_COLOR = '#e05a4f'
 
 function getDefaultStorage(): Storage | undefined {
   try {
@@ -50,6 +75,7 @@ export function PuzzlePage({
   puzzles: puzzlesProp,
   loader = loadPuzzles,
   storage,
+  engine,
   replyDelayMs = DEFAULT_REPLY_DELAY_MS,
   random = Math.random,
 }: PuzzlePageProps) {
@@ -62,7 +88,7 @@ export function PuzzlePage({
     () =>
       activeStorage
         ? loadProgress(activeStorage)
-        : { ...DEFAULT_PROGRESS, solvedIds: [] },
+        : { ...DEFAULT_PROGRESS, solvedIds: [], themeStats: {} },
     // Intentionally read storage only on initial mount / storage prop change
     [activeStorage],
   )
@@ -80,6 +106,8 @@ export function PuzzlePage({
   const [theme, setTheme] = useState<string>('all')
   const themeRef = useRef<string>('all')
 
+  const setupDelayMs = replyDelayMs > 0 ? Math.min(replyDelayMs, 260) : 0
+
   const [session, setSession] = useState<PuzzleSession | null>(() => {
     if (!puzzlesProp) return null
     const picked = pickPuzzle({
@@ -92,6 +120,9 @@ export function PuzzlePage({
     return picked ? startSession(picked) : null
   })
 
+  const [setupPending, setSetupPending] = useState<boolean>(
+    () => Boolean(puzzlesProp && setupDelayMs > 0),
+  )
   const [feedback, setFeedback] = useState<FeedbackState>('idle')
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0)
   const [usedHint, setUsedHint] = useState<boolean>(false)
@@ -100,9 +131,16 @@ export function PuzzlePage({
   const [ended, setEnded] = useState<boolean>(false)
   const [lastDelta, setLastDelta] = useState<number | null>(null)
   const [moveBadge, setMoveBadge] = useState<SquareBadge | null>(null)
+  const [wrongAttempt, setWrongAttempt] = useState<WrongAttemptState | null>(
+    null,
+  )
 
   const outcomeAppliedRef = useRef<boolean>(false)
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  const ownedEngineRef = useRef<Engine | null>(null)
+  const mountedRef = useRef<boolean>(true)
+  const refutationReqIdRef = useRef<number>(0)
+  const refutationLoadingRef = useRef<boolean>(false)
 
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) {
@@ -120,11 +158,46 @@ export function PuzzlePage({
     return id
   }, [])
 
-  useEffect(() => {
-    return () => {
-      clearTimers()
+  const cancelRefutation = useCallback(() => {
+    refutationReqIdRef.current += 1
+    if (refutationLoadingRef.current) {
+      refutationLoadingRef.current = false
+      const active = engine ?? ownedEngineRef.current
+      active?.cancel()
     }
-  }, [clearTimers])
+    setWrongAttempt(null)
+  }, [engine])
+
+  useEffect(() => {
+    if (engine && ownedEngineRef.current) {
+      ownedEngineRef.current.terminate()
+      ownedEngineRef.current = null
+    }
+    return () => {
+      refutationReqIdRef.current += 1
+      if (engine && refutationLoadingRef.current) {
+        refutationLoadingRef.current = false
+        engine.cancel()
+      }
+    }
+  }, [engine])
+
+  useEffect(() => {
+    mountedRef.current = true
+    if (puzzlesProp && setupDelayMs > 0) {
+      scheduleTimer(() => {
+        setSetupPending(false)
+      }, setupDelayMs)
+    }
+    return () => {
+      mountedRef.current = false
+      refutationReqIdRef.current += 1
+      clearTimers()
+      refutationLoadingRef.current = false
+      ownedEngineRef.current?.terminate()
+      ownedEngineRef.current = null
+    }
+  }, [clearTimers, puzzlesProp, scheduleTimer, setupDelayMs])
 
   const beginPuzzle = useCallback(
     (
@@ -134,6 +207,7 @@ export function PuzzlePage({
       extraExcludeId?: string,
     ) => {
       clearTimers()
+      cancelRefutation()
       const excludeIds = new Set(curProgress.solvedIds)
       if (extraExcludeId) {
         excludeIds.add(extraExcludeId)
@@ -145,7 +219,8 @@ export function PuzzlePage({
         excludeIds,
         random,
       })
-      setSession(picked ? startSession(picked) : null)
+      const nextSession = picked ? startSession(picked) : null
+      setSession(nextSession)
       setFeedback('idle')
       setHintLevel(0)
       setUsedHint(false)
@@ -155,8 +230,16 @@ export function PuzzlePage({
       setLastDelta(null)
       setMoveBadge(null)
       outcomeAppliedRef.current = false
+      if (nextSession && setupDelayMs > 0) {
+        setSetupPending(true)
+        scheduleTimer(() => {
+          setSetupPending(false)
+        }, setupDelayMs)
+      } else {
+        setSetupPending(false)
+      }
     },
-    [clearTimers, random],
+    [cancelRefutation, clearTimers, random, scheduleTimer, setupDelayMs],
   )
 
   useEffect(() => {
@@ -196,11 +279,17 @@ export function PuzzlePage({
       const nextSolvedIds = cur.solvedIds.includes(puzzle.id)
         ? cur.solvedIds
         : [...cur.solvedIds, puzzle.id]
+      const nextThemeStats = recordThemeResult(
+        cur.themeStats,
+        puzzle.themes,
+        outcome === 'solved',
+      )
 
       const nextProgress: PuzzleProgress = {
         rating: nextRating,
         solvedIds: nextSolvedIds,
         streak: nextStreak,
+        themeStats: nextThemeStats,
       }
 
       progressRef.current = nextProgress
@@ -218,42 +307,148 @@ export function PuzzlePage({
   const canInteract =
     Boolean(session) &&
     !ended &&
+    !setupPending &&
     !replyPending &&
     !showingSolution &&
     session?.status === 'playing'
 
   const canMove = useCallback(
     (color: 'w' | 'b') => {
-      if (!canInteract || !session) return false
+      if (!canInteract || !session || wrongAttempt) return false
       return color === session.playerColor
     },
-    [canInteract, session],
+    [canInteract, session, wrongAttempt],
   )
 
   const handleMove = useCallback(
     (move: BoardMove): boolean => {
-      if (!canInteract || !session) {
+      if (!canInteract || !session || wrongAttempt) {
         return false
       }
 
       const res = playerMove(session, move)
       if (res.result === 'wrong') {
+        if (res.session.mistakes <= session.mistakes) {
+          return false
+        }
+
+        const chessAfterWrong = new Chess(session.fen)
+        const appliedWrong = chessAfterWrong.move({
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion,
+        })
+        if (!appliedWrong) {
+          return false
+        }
+
+        const fenAfterWrong = chessAfterWrong.fen()
+        const played = { from: move.from, to: move.to }
+
         setSession(res.session)
         setFeedback('wrong')
-        setMoveBadge({
-          square: move.to,
-          symbol: '??',
-          label: 'Yanlış hamle',
-          tone: 'blunder',
+        setHintLevel(0)
+        setMoveBadge(null)
+
+        if (chessAfterWrong.isDraw() || chessAfterWrong.isStalemate()) {
+          setWrongAttempt({
+            fenAfterWrong,
+            played,
+            loading: false,
+            refutationMove: null,
+            explanation: 'Yanlış hamle — bu hamle berabere bırakıyor.',
+          })
+          return true
+        }
+
+        if (chessAfterWrong.isGameOver()) {
+          const fallback = describeRefutation(fenAfterWrong, null)
+          setWrongAttempt({
+            fenAfterWrong,
+            played,
+            loading: false,
+            refutationMove: fallback.refutationMove,
+            explanation: fallback.explanation,
+          })
+          return true
+        }
+
+        let activeEngine: Pick<Engine, 'bestMove' | 'cancel' | 'terminate'> | null =
+          null
+        if (engine) {
+          activeEngine = engine
+        } else if (typeof Worker !== 'undefined') {
+          if (!ownedEngineRef.current) {
+            ownedEngineRef.current = new Engine()
+          }
+          activeEngine = ownedEngineRef.current
+        }
+
+        if (!activeEngine) {
+          const fallback = describeRefutation(fenAfterWrong, null)
+          setWrongAttempt({
+            fenAfterWrong,
+            played,
+            loading: false,
+            refutationMove: fallback.refutationMove,
+            explanation: fallback.explanation,
+          })
+          return true
+        }
+
+        const reqId = refutationReqIdRef.current + 1
+        refutationReqIdRef.current = reqId
+        refutationLoadingRef.current = true
+
+        setWrongAttempt({
+          fenAfterWrong,
+          played,
+          loading: true,
+          refutationMove: null,
+          explanation: 'Rakibin yanıtı inceleniyor…',
         })
-        return false
+
+        let bestMovePromise: Promise<EngineMove | null>
+        try {
+          bestMovePromise = activeEngine.bestMove(
+            fenAfterWrong,
+            REFUTATION_LEVEL,
+          )
+        } catch {
+          bestMovePromise = Promise.resolve(null)
+        }
+
+        bestMovePromise
+          .then(
+            (reply) => reply,
+            () => null,
+          )
+          .then((reply) => {
+            if (!mountedRef.current || refutationReqIdRef.current !== reqId) {
+              return
+            }
+            refutationLoadingRef.current = false
+            const described = describeRefutation(fenAfterWrong, reply)
+            setWrongAttempt((prev) =>
+              prev && prev.fenAfterWrong === fenAfterWrong
+                ? {
+                    ...prev,
+                    loading: false,
+                    refutationMove: described.refutationMove,
+                    explanation: described.explanation,
+                  }
+                : prev,
+            )
+          })
+
+        return true
       }
 
       setHintLevel(0)
       setSession(res.session)
       setMoveBadge({
         square: move.to,
-        symbol: '!!',
+        symbol: '✓',
         label: 'Doğru hamle',
         tone: 'best',
       })
@@ -292,19 +487,36 @@ export function PuzzlePage({
 
       return true
     },
-    [applyOutcome, canInteract, replyDelayMs, scheduleTimer, session, usedHint],
+    [
+      applyOutcome,
+      canInteract,
+      engine,
+      replyDelayMs,
+      scheduleTimer,
+      session,
+      usedHint,
+      wrongAttempt,
+    ],
   )
+
+  const handleRetryMove = useCallback(() => {
+    cancelRefutation()
+    setFeedback('idle')
+  }, [cancelRefutation])
 
   const handleHint = useCallback(() => {
     if (!canInteract || !session) return
+    cancelRefutation()
     setMoveBadge(null)
+    setFeedback('idle')
     setUsedHint(true)
     setHintLevel((prev) => (prev === 0 ? 1 : 2))
-  }, [canInteract, session])
+  }, [canInteract, cancelRefutation, session])
 
   const handleShowSolution = useCallback(() => {
     if (!canInteract || !session) return
     clearTimers()
+    cancelRefutation()
     setMoveBadge(null)
     setFeedback('idle')
     setHintLevel(0)
@@ -351,7 +563,15 @@ export function PuzzlePage({
     }
 
     step(session)
-  }, [applyOutcome, canInteract, clearTimers, replyDelayMs, scheduleTimer, session])
+  }, [
+    applyOutcome,
+    canInteract,
+    cancelRefutation,
+    clearTimers,
+    replyDelayMs,
+    scheduleTimer,
+    session,
+  ])
 
   const finalizePendingExit = useCallback((): PuzzleProgress => {
     if (!session || ended || outcomeAppliedRef.current) {
@@ -372,9 +592,17 @@ export function PuzzlePage({
   const handleNextPuzzle = useCallback(() => {
     if (!allPuzzles) return
     clearTimers()
+    cancelRefutation()
     const nextProgress = finalizePendingExit()
     beginPuzzle(allPuzzles, themeRef.current, nextProgress, session?.puzzle.id)
-  }, [allPuzzles, beginPuzzle, clearTimers, finalizePendingExit, session])
+  }, [
+    allPuzzles,
+    beginPuzzle,
+    cancelRefutation,
+    clearTimers,
+    finalizePendingExit,
+    session,
+  ])
 
   const handleThemeChange = useCallback(
     (nextTheme: string) => {
@@ -382,10 +610,18 @@ export function PuzzlePage({
       setTheme(nextTheme)
       if (!allPuzzles) return
       clearTimers()
+      cancelRefutation()
       const nextProgress = finalizePendingExit()
       beginPuzzle(allPuzzles, nextTheme, nextProgress, session?.puzzle.id)
     },
-    [allPuzzles, beginPuzzle, clearTimers, finalizePendingExit, session],
+    [
+      allPuzzles,
+      beginPuzzle,
+      cancelRefutation,
+      clearTimers,
+      finalizePendingExit,
+      session,
+    ],
   )
 
   const handleRetryLoad = useCallback(() => {
@@ -395,26 +631,59 @@ export function PuzzlePage({
   }, [])
 
   const activeHintSquare = useMemo(() => {
-    if (!canInteract || !session || hintLevel !== 1) return null
+    if (!canInteract || !session || wrongAttempt || hintLevel !== 1) return null
     return getHintSquare(session)
-  }, [canInteract, hintLevel, session])
+  }, [canInteract, hintLevel, session, wrongAttempt])
 
-  const arrows = useMemo<[string, string][]>(() => {
+  const arrows = useMemo<BoardArrow[] | undefined>(() => {
+    if (wrongAttempt) {
+      return wrongAttempt.refutationMove
+        ? [
+            {
+              from: wrongAttempt.refutationMove.from,
+              to: wrongAttempt.refutationMove.to,
+              color: REFUTATION_ARROW_COLOR,
+            },
+          ]
+        : undefined
+    }
     if (!canInteract || !session || hintLevel !== 2) return []
     const exp = expectedMove(session)
     return exp ? [[exp.from, exp.to]] : []
-  }, [canInteract, hintLevel, session])
+  }, [canInteract, hintLevel, session, wrongAttempt])
+
+  const activeBadge = useMemo<SquareBadge | null>(() => {
+    if (wrongAttempt) {
+      return {
+        square: wrongAttempt.played.to,
+        symbol: '✕',
+        label: 'Yanlış hamle',
+        tone: 'blunder',
+      }
+    }
+    return moveBadge
+  }, [moveBadge, wrongAttempt])
+
+  const activeLastMoveColor = useMemo(() => {
+    if (wrongAttempt) {
+      return badgeToneSquareTint('blunder')
+    }
+    if (moveBadge?.tone === 'best') {
+      return badgeToneSquareTint('best')
+    }
+    return undefined
+  }, [moveBadge, wrongAttempt])
 
   const statusText = useMemo(() => {
     if (!session) return ''
+    if (wrongAttempt) return wrongAttempt.explanation
     if (feedback === 'solved') return 'Çözüldü!'
     if (feedback === 'solution') return 'Çözüm gösterildi.'
-    if (feedback === 'wrong') return 'Yanlış hamle. Tekrar dene.'
     if (feedback === 'correct') return 'Doğru! Devam et.'
     return session.playerColor === 'w'
       ? 'Beyaz oynar — en iyi hamleyi bul'
       : 'Siyah oynar — en iyi hamleyi bul'
-  }, [feedback, session])
+  }, [feedback, session, wrongAttempt])
 
   const themeLabels = useMemo(() => {
     if (!session || !ended) return []
@@ -422,6 +691,11 @@ export function PuzzlePage({
       (t) => t.id !== 'all' && session.puzzle.themes.includes(t.id),
     ).map((t) => t.label)
   }, [ended, session])
+
+  const { strengths, weaknesses } = useMemo(
+    () => summarizeThemeStrengths(progress.themeStats),
+    [progress.themeStats],
+  )
 
   const noopMove = useCallback(() => false, [])
   const neverMove = useCallback(() => false, [])
@@ -432,14 +706,29 @@ export function PuzzlePage({
         <Board
           id="puzzle-board"
           boardKey={session?.puzzle.id ?? ''}
-          fen={session ? session.fen : DEFAULT_POSITION}
+          fen={
+            wrongAttempt
+              ? wrongAttempt.fenAfterWrong
+              : session
+                ? setupPending
+                  ? session.puzzle.fen
+                  : session.fen
+                : DEFAULT_POSITION
+          }
           orientation={session?.playerColor === 'b' ? 'black' : 'white'}
-          canMove={session ? canMove : neverMove}
-          onMove={session ? handleMove : noopMove}
-          lastMove={session ? session.lastMove : null}
+          canMove={session && !wrongAttempt ? canMove : neverMove}
+          onMove={session && !wrongAttempt ? handleMove : noopMove}
+          lastMove={
+            wrongAttempt
+              ? wrongAttempt.played
+              : session && !setupPending
+                ? session.lastMove
+                : null
+          }
+          lastMoveColor={activeLastMoveColor}
           hintSquare={activeHintSquare}
           arrows={arrows}
-          squareBadge={moveBadge}
+          squareBadge={activeBadge}
         />
       </main>
       <aside className="right-panel puzzle-panel" aria-label="Bulmacalar">
@@ -507,16 +796,26 @@ export function PuzzlePage({
           <>
             <p
               className={
-                feedback === 'solved'
-                  ? 'puzzle-status puzzle-status--solved'
-                  : feedback === 'wrong'
-                    ? 'puzzle-status puzzle-status--wrong'
+                wrongAttempt
+                  ? 'puzzle-status puzzle-status--wrong'
+                  : feedback === 'solved'
+                    ? 'puzzle-status puzzle-status--solved'
                     : 'puzzle-status'
               }
               role="status"
             >
               {statusText}
             </p>
+
+            {wrongAttempt ? (
+              <button
+                type="button"
+                className="bot-action-btn puzzle-retry-btn"
+                onClick={handleRetryMove}
+              >
+                Tekrar dene
+              </button>
+            ) : null}
 
             <div className="puzzle-actions">
               <button
@@ -563,6 +862,57 @@ export function PuzzlePage({
             ) : null}
           </>
         ) : null}
+
+        <section
+          className="puzzle-performance"
+          aria-label="Konu performansın"
+        >
+          <h2 className="puzzle-performance-title">Konu performansın</h2>
+          {strengths.length === 0 && weaknesses.length === 0 ? (
+            <p className="puzzle-performance-empty">
+              Birkaç bulmaca çözdükçe güçlü olduğun konular burada görünür.
+            </p>
+          ) : (
+            <>
+              {strengths.length > 0 ? (
+                <div className="puzzle-performance-group">
+                  <p className="puzzle-performance-subtitle puzzle-performance-subtitle--strength">
+                    Güçlü yönlerin
+                  </p>
+                  <ul className="puzzle-performance-list">
+                    {strengths.map((item) => (
+                      <li key={item.id} className="puzzle-performance-item">
+                        {item.label} (%{Math.round(item.accuracy * 100)} ·{' '}
+                        {item.solved}/{item.attempted})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {weaknesses.length > 0 ? (
+                <div className="puzzle-performance-group">
+                  <p className="puzzle-performance-subtitle puzzle-performance-subtitle--weakness">
+                    Geliştirilebilir
+                  </p>
+                  <div className="puzzle-performance-list">
+                    {weaknesses.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="puzzle-performance-btn"
+                        onClick={() => handleThemeChange(item.id)}
+                        disabled={loading || loadError}
+                      >
+                        {item.label} (%{Math.round(item.accuracy * 100)} ·{' '}
+                        {item.solved}/{item.attempted})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </section>
       </aside>
     </>
   )

@@ -27,6 +27,10 @@ export type BoardMove = {
   promotion?: PromotionPiece
 }
 
+export type BoardArrow =
+  | [string, string]
+  | { from: string; to: string; color?: string }
+
 export type BoardProps = {
   id?: string
   boardKey?: string | number
@@ -35,8 +39,10 @@ export type BoardProps = {
   canMove: (color: 'w' | 'b') => boolean
   onMove: (m: BoardMove) => boolean
   lastMove?: { from: string; to: string } | null
+  lastMoveColor?: string
   hintSquare?: string | null
-  arrows?: [string, string][]
+  arrows?: BoardArrow[]
+  allowDrawingArrows?: boolean
   squareBadge?: SquareBadge | null
   animateMoves?: boolean
 }
@@ -91,8 +97,10 @@ export function Board({
   canMove,
   onMove,
   lastMove = null,
+  lastMoveColor,
   hintSquare = null,
   arrows,
+  allowDrawingArrows = true,
   squareBadge = null,
   animateMoves = DEFAULT_ANIMATE_MOVES,
 }: BoardProps) {
@@ -146,6 +154,7 @@ export function Board({
         targets,
         captureTargets,
         lastMove,
+        lastMoveColor,
         checkSquare,
         hintSquare,
         highlightColor,
@@ -156,6 +165,7 @@ export function Board({
       targets,
       captureTargets,
       lastMove,
+      lastMoveColor,
       checkSquare,
       hintSquare,
       highlightColor,
@@ -165,11 +175,19 @@ export function Board({
 
   const mappedArrows = useMemo<Arrow[]>(
     () =>
-      (arrows ?? []).map(([startSquare, endSquare]) => ({
-        startSquare,
-        endSquare,
-        color: ARROW_COLOR,
-      })),
+      (arrows ?? []).map((arrow) =>
+        Array.isArray(arrow)
+          ? {
+              startSquare: arrow[0],
+              endSquare: arrow[1],
+              color: ARROW_COLOR,
+            }
+          : {
+              startSquare: arrow.from,
+              endSquare: arrow.to,
+              color: arrow.color ?? ARROW_COLOR,
+            },
+      ),
     [arrows],
   )
 
@@ -310,7 +328,9 @@ export function Board({
           position: fen,
           boardOrientation: orientation,
           allowDragging: movable && !activePromotion,
-          allowDrawingArrows: false,
+          allowDrawingArrows,
+          clearArrowsOnClick: true,
+          clearArrowsOnPositionChange: true,
           showAnimations: animateMoves,
           animationDurationInMs: 200,
           showNotation: settings.showCoordinates,

@@ -80,4 +80,23 @@ describe('squareStyles', () => {
 
     expect(styles.c7).toEqual({ background: HIGHLIGHT })
   })
+
+  it('uses lastMoveColor for lastMove squares while keeping selected and hintSquare on highlightColor', () => {
+    const MOVE_TINT = 'rgba(224, 90, 79, 0.55)'
+    const styles = squareStyles({
+      selected: 'g1',
+      targets: [],
+      lastMove: { from: 'e2', to: 'e4' },
+      lastMoveColor: MOVE_TINT,
+      checkSquare: null,
+      hintSquare: 'c7',
+      highlightColor: HIGHLIGHT,
+      showDots: false,
+    })
+
+    expect(styles.e2).toEqual({ background: MOVE_TINT })
+    expect(styles.e4).toEqual({ background: MOVE_TINT })
+    expect(styles.g1).toEqual({ background: HIGHLIGHT })
+    expect(styles.c7).toEqual({ background: HIGHLIGHT })
+  })
 })

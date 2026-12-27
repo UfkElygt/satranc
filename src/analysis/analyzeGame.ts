@@ -21,11 +21,13 @@ export type AnalyzedPly = {
   label: MoveLabel
   bestMove: EngineMove | null
   bestSan: string | null
+  bestMoveAfter: EngineMove | null
 }
 
 export type GameAnalysis = {
   startFen: string
   startScore: EvalScore
+  startBestMove: EngineMove | null
   plies: AnalyzedPly[]
   counts: {
     w: Record<MoveLabel, number>
@@ -147,6 +149,7 @@ export async function analyzeGame(args: {
       return {
         startFen,
         startScore: startEval.score,
+        startBestMove: startEval.bestMove,
         plies: [],
         counts,
       }
@@ -213,6 +216,7 @@ export async function analyzeGame(args: {
         label,
         bestMove,
         bestSan,
+        bestMoveAfter: evalAfter.bestMove,
       })
 
       onProgress?.(i + 1, total)
@@ -222,6 +226,7 @@ export async function analyzeGame(args: {
     return {
       startFen,
       startScore: startEval.score,
+      startBestMove: startEval.bestMove,
       plies,
       counts,
     }

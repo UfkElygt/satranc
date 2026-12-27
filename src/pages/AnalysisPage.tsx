@@ -18,12 +18,13 @@ import {
   type ChessComGame,
 } from '../analysis/chessCom'
 import {
+  badgeToneSquareTint,
   isSuboptimalLabel,
   MOVE_LABELS,
   moveLabelBadge,
   type MoveLabel,
 } from '../analysis/classify'
-import { Board, type SquareBadge } from '../components/Board'
+import { Board, type BoardArrow, type SquareBadge } from '../components/Board'
 import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
@@ -56,6 +57,7 @@ type RunState = {
 }
 
 const ZERO_SCORE: EvalScore = { type: 'cp', value: 0 }
+const BEST_MOVE_ARROW_COLOR = '#5c9a42'
 
 function labelBadgeModifier(label: MoveLabel): string {
   return `move-badge--${moveLabelBadge(label).tone}`
@@ -66,14 +68,6 @@ function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
     a.from !== b.from ||
     a.to !== b.to ||
     (a.promotion ?? undefined) !== (b.promotion ?? undefined)
-  )
-}
-
-function doesBestMoveCollide(played: EngineMove, bestMove: EngineMove): boolean {
-  return (
-    bestMove.from === played.from ||
-    bestMove.from === played.to ||
-    bestMove.to === played.to
   )
 }
 
@@ -361,16 +355,21 @@ export function AnalysisPage({
     [selectedAnalyzedPly, showBefore],
   )
 
-  const currentArrows = useMemo<[string, string][] | undefined>(() => {
-    if (!showBetterMove || !selectedAnalyzedPly?.bestMove) {
+  const currentArrows = useMemo<BoardArrow[] | undefined>(() => {
+    const arrowMove = selectedAnalyzedPly
+      ? selectedAnalyzedPly.bestMove
+      : currentAnalysis?.startBestMove
+    if (!arrowMove) {
       return undefined
     }
-    const { bestMove, played } = selectedAnalyzedPly
-    if (!showBefore && doesBestMoveCollide(played, bestMove)) {
-      return undefined
-    }
-    return [[bestMove.from, bestMove.to]]
-  }, [selectedAnalyzedPly, showBefore, showBetterMove])
+    return [
+      {
+        from: arrowMove.from,
+        to: arrowMove.to,
+        color: BEST_MOVE_ARROW_COLOR,
+      },
+    ]
+  }, [currentAnalysis, selectedAnalyzedPly])
 
   const currentSquareBadge = useMemo<SquareBadge | null>(() => {
     if (!selectedAnalyzedPly || showBefore) {
@@ -463,6 +462,13 @@ export function AnalysisPage({
             canMove={canMoveNever}
             onMove={onMoveNever}
             lastMove={currentLastMove}
+            lastMoveColor={
+              selectedAnalyzedPly && !showBefore
+                ? badgeToneSquareTint(
+                    moveLabelBadge(selectedAnalyzedPly.label).tone,
+                  )
+                : undefined
+            }
             arrows={currentArrows}
             squareBadge={currentSquareBadge}
           />
