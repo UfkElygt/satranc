@@ -68,6 +68,27 @@ function resolveBestSan(fenBefore: string, bestMove: EngineMove | null): string 
   }
 }
 
+function cleanHeaderName(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed || trimmed === '?') {
+    return undefined
+  }
+  return trimmed
+}
+
+/** Extracts optional White and Black player nicknames from PGN tag pairs. */
+export function extractPgnPlayers(input: string): {
+  white?: string
+  black?: string
+} {
+  const whiteMatch = /^\s*\[\s*White\s+"([^"]*)"\s*\]/im.exec(input)
+  const blackMatch = /^\s*\[\s*Black\s+"([^"]*)"\s*\]/im.exec(input)
+  return {
+    white: cleanHeaderName(whiteMatch?.[1]),
+    black: cleanHeaderName(blackMatch?.[1]),
+  }
+}
+
 /** Parses pasted PGN or space-separated SAN moves into a list of SAN strings, or null if invalid/empty. */
 export function parsePgnOrSans(input: string): string[] | null {
   const trimmed = input.trim()

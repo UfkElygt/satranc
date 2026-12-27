@@ -995,6 +995,20 @@ button {
   text-transform: uppercase;
 }
 
+.analysis-player-nick {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+  color: #e8e6e3;
+}
+
+.analysis-col-player {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .analysis-summary th:not(:first-child),
 .analysis-summary td {
   text-align: right;

@@ -185,9 +185,9 @@ describe('AnalysisPage', () => {
     await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Geçersiz PGN.')
 
-    // Valid PGN -> clears alert, runs analysis, populates summary and annotated moves
+    // Valid PGN with White/Black headers -> clears alert, runs analysis, populates summary with player nicks and annotated moves
     await user.clear(textarea)
-    await user.type(textarea, '1. f3 e5 2. g4 Qh4#')
+    await user.paste('[White "ufuk"]\n[Black "magnus"]\n\n1. f3 e5 2. g4 Qh4#')
     await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -204,6 +204,8 @@ describe('AnalysisPage', () => {
     const summaryTable = screen.getByRole('table', { name: 'Hamle özeti' })
     expect(within(summaryTable).getByText('Beyaz')).toBeInTheDocument()
     expect(within(summaryTable).getByText('Siyah')).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(ufuk\)/)).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(magnus\)/)).toBeInTheDocument()
     expect(within(summaryTable).getByText('Büyük hata')).toBeInTheDocument()
   })
 
@@ -757,6 +759,9 @@ describe('AnalysisPage', () => {
     expect(
       await screen.findByRole('table', { name: 'Hamle özeti' }),
     ).toBeInTheDocument()
+    const summaryTable = screen.getByRole('table', { name: 'Hamle özeti' })
+    expect(within(summaryTable).getByText(/\(Opponent1\)/)).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(hikaru\)/)).toBeInTheDocument()
 
     const detail = screen.getByTestId('analysis-detail')
     expect(detail).toHaveTextContent('1. f3')

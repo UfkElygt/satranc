@@ -35,6 +35,8 @@ export default function App() {
         id,
         sans: data.sans,
         orientation: data.orientation,
+        whiteName: data.orientation === 'white' ? 'Sen' : 'Bot',
+        blackName: data.orientation === 'black' ? 'Sen' : 'Bot',
       })
       setAnalysisMounted(true)
       setActive('analiz')

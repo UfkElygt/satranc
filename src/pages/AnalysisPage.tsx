@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   analyzeGame,
+  extractPgnPlayers,
   parsePgnOrSans,
   type AnalyzedPly,
   type GameAnalysis,
@@ -41,6 +42,8 @@ export type AnalysisGameInput = {
   id: number
   sans: string[]
   orientation?: 'white' | 'black'
+  whiteName?: string
+  blackName?: string
 }
 
 export type AnalysisPageProps = {
@@ -54,6 +57,8 @@ type AnalysisJob = {
   jobId: number
   sans: string[]
   orientation: 'white' | 'black'
+  whiteName?: string
+  blackName?: string
 }
 
 type RunState = {
@@ -174,6 +179,8 @@ export function AnalysisPage({
           jobId: 1,
           sans: game.sans,
           orientation: game.orientation ?? 'white',
+          whiteName: game.whiteName,
+          blackName: game.blackName,
         }
       : null,
   )
@@ -235,6 +242,8 @@ export function AnalysisPage({
         jobId: (prev?.jobId ?? 0) + 1,
         sans: game.sans,
         orientation: game.orientation ?? 'white',
+        whiteName: game.whiteName,
+        blackName: game.blackName,
       }))
     }
   }
@@ -718,7 +727,11 @@ export function AnalysisPage({
   }, [clearVariation])
 
   const startAnalysisJob = useCallback(
-    (sans: string[], orientation: 'white' | 'black') => {
+    (
+      sans: string[],
+      orientation: 'white' | 'black',
+      players?: { whiteName?: string; blackName?: string },
+    ) => {
       clearVariation()
       setPgnError(null)
       setShowBeforeState(null)
@@ -727,6 +740,8 @@ export function AnalysisPage({
         jobId: (prev?.jobId ?? 0) + 1,
         sans,
         orientation,
+        whiteName: players?.whiteName,
+        blackName: players?.blackName,
       }))
     },
     [clearVariation],
@@ -740,7 +755,11 @@ export function AnalysisPage({
         setPgnError('Geçersiz PGN.')
         return
       }
-      startAnalysisJob(parsed, 'white')
+      const players = extractPgnPlayers(pgnText)
+      startAnalysisJob(parsed, 'white', {
+        whiteName: players.white,
+        blackName: players.black,
+      })
     },
     [pgnText, startAnalysisJob],
   )
@@ -755,6 +774,10 @@ export function AnalysisPage({
       startAnalysisJob(
         parsed,
         selectedGame.playerColor === 'b' ? 'black' : 'white',
+        {
+          whiteName: selectedGame.white.username || undefined,
+          blackName: selectedGame.black.username || undefined,
+        },
       )
     },
     [startAnalysisJob],
@@ -1010,8 +1033,24 @@ export function AnalysisPage({
               <thead>
                 <tr>
                   <th scope="col">Sınıf</th>
-                  <th scope="col">Beyaz</th>
-                  <th scope="col">Siyah</th>
+                  <th scope="col">
+                    <span>Beyaz</span>
+                    {job?.whiteName ? (
+                      <span className="analysis-player-nick">
+                        {' '}
+                        ({job.whiteName})
+                      </span>
+                    ) : null}
+                  </th>
+                  <th scope="col">
+                    <span>Siyah</span>
+                    {job?.blackName ? (
+                      <span className="analysis-player-nick">
+                        {' '}
+                        ({job.blackName})
+                      </span>
+                    ) : null}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1040,8 +1079,24 @@ export function AnalysisPage({
             <div className="analysis-move-card">
               <div className="analysis-move-table-head" aria-hidden="true">
                 <span>#</span>
-                <span>Beyaz</span>
-                <span>Siyah</span>
+                <span className="analysis-col-player">
+                  <span>Beyaz</span>
+                  {job?.whiteName ? (
+                    <span className="analysis-player-nick">
+                      {' '}
+                      ({job.whiteName})
+                    </span>
+                  ) : null}
+                </span>
+                <span className="analysis-col-player">
+                  <span>Siyah</span>
+                  {job?.blackName ? (
+                    <span className="analysis-player-nick">
+                      {' '}
+                      ({job.blackName})
+                    </span>
+                  ) : null}
+                </span>
               </div>
               <ol
                 ref={moveListRef}
