@@ -26,6 +26,7 @@ export type BoardProps = {
   canMove: (color: 'w' | 'b') => boolean
   onMove: (m: BoardMove) => boolean
   lastMove?: { from: string; to: string } | null
+  hintSquare?: string | null
   arrows?: [string, string][]
 }
 
@@ -62,6 +63,7 @@ export function Board({
   canMove,
   onMove,
   lastMove = null,
+  hintSquare = null,
   arrows,
 }: BoardProps) {
   const { settings, theme, highlightColor } = useSettings()
@@ -115,6 +117,7 @@ export function Board({
         captureTargets,
         lastMove,
         checkSquare,
+        hintSquare,
         highlightColor,
         showDots: settings.showMoveDots,
       }),
@@ -124,6 +127,7 @@ export function Board({
       captureTargets,
       lastMove,
       checkSquare,
+      hintSquare,
       highlightColor,
       settings.showMoveDots,
     ],
