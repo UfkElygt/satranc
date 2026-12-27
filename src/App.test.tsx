@@ -33,13 +33,27 @@ describe('App shell', () => {
   it('unbuilt section shows Yakında', async () => {
     const user = userEvent.setup()
     render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Arkadaş' }))
+    expect(screen.getByRole('button', { name: 'Arkadaş' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('heading', { name: 'Arkadaş' })).toBeInTheDocument()
+    expect(screen.getByText(/Yakında/)).toBeInTheDocument()
+  })
+
+  it('opens Öğren page from sidebar without Yakında', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App />)
     await user.click(screen.getByRole('button', { name: 'Öğren' }))
     expect(screen.getByRole('button', { name: 'Öğren' })).toHaveAttribute(
       'aria-current',
       'page',
     )
     expect(screen.getByRole('heading', { name: 'Öğren' })).toBeInTheDocument()
-    expect(screen.getByText(/Yakında/)).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 0 / 15')).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
   })
 
   it('opens Bulmacalar page from sidebar without Yakında', async () => {
@@ -151,7 +165,7 @@ describe('App shell', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
 
-    for (const label of ['Öğren', 'Arkadaş']) {
+    for (const label of ['Arkadaş']) {
       await user.click(screen.getByRole('button', { name: label }))
       expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
       expect(screen.getByText('Yakında')).toBeInTheDocument()

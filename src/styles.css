@@ -1121,6 +1121,243 @@ button {
   cursor: not-allowed;
 }
 
+.learn-panel {
+  gap: 12px;
+  max-height: 100vh;
+  overflow-y: auto;
+}
+
+.learn-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.learn-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.learn-progress {
+  margin: 0;
+  padding: 8px 10px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #e8e6e3;
+}
+
+.learn-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.learn-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.learn-chapter-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #e8e6e3;
+}
+
+.learn-chapter-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #b5b2ad;
+}
+
+.learn-lesson-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.learn-lesson-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  background-color: #262421;
+  color: #e8e6e3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.learn-lesson-btn:hover:not(:disabled) {
+  background-color: #3a3834;
+}
+
+.learn-lesson-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.learn-lesson-btn--done {
+  border-color: #5d7c3f;
+}
+
+.learn-lesson-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.learn-lesson-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.learn-lesson-status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.learn-lesson-status--done {
+  color: #8fbc5a;
+}
+
+.learn-lesson-status--open {
+  color: #e8e6e3;
+}
+
+.learn-lesson-status--locked {
+  color: #b5b2ad;
+}
+
+.learn-lesson-summary {
+  font-size: 0.78rem;
+  color: #b5b2ad;
+  line-height: 1.35;
+}
+
+.learn-active {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.learn-back-btn {
+  align-self: flex-start;
+  padding: 6px 10px;
+  font-size: 0.825rem;
+}
+
+.learn-active-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.learn-active-chapter {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #b5b2ad;
+}
+
+.learn-active-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #e8e6e3;
+}
+
+.learn-explanation {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+}
+
+.learn-paragraph {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #e8e6e3;
+  line-height: 1.5;
+}
+
+.learn-prompt {
+  margin: 0;
+  padding: 10px 12px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #e8e6e3;
+}
+
+.learn-feedback {
+  margin: 0;
+  padding: 10px 12px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  font-size: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.learn-feedback--wrong {
+  border-color: #8b3a3a;
+  color: #d96b6b;
+}
+
+.learn-feedback--correct,
+.learn-feedback--completed {
+  border-color: #5d7c3f;
+}
+
+.learn-feedback-title {
+  margin: 0;
+  font-weight: 700;
+  color: #8fbc5a;
+}
+
+.learn-feedback-note,
+.learn-takeaway {
+  margin: 0;
+  color: #e8e6e3;
+  font-size: 0.85rem;
+}
+
+.learn-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.learn-actions-full {
+  grid-column: 1 / -1;
+}
+
+.learn-complete-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 @media (max-width: 899px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -1196,6 +1433,11 @@ button {
     grid-column: 1;
     border-left: none;
     border-top: 1px solid #3e3c38;
+  }
+
+  .learn-panel {
+    max-height: none;
+    overflow-y: visible;
   }
 
   .placeholder-page {
