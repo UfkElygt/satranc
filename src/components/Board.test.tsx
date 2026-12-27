@@ -331,6 +331,9 @@ describe('Board', () => {
     expect(badgeW).toHaveAttribute('data-square', 'e4')
     expect(badgeW).toHaveAttribute('aria-label', 'Büyük hata')
     expect(badgeW).toHaveTextContent('??')
+    expect(badgeW.querySelector('svg.badge-glyph-svg')).not.toBeNull()
+    expect(badgeW).not.toHaveClass('board-square-badge--edge-top')
+    expect(badgeW).not.toHaveClass('board-square-badge--edge-right')
     expect(badgeW.parentElement).toHaveStyle({ left: '50%', top: '50%' })
     whiteE4.unmount()
 
@@ -348,7 +351,10 @@ describe('Board', () => {
       orientation: 'white',
       squareBadge: h8Best,
     })
-    expect(screen.getByTestId('square-badge').parentElement).toHaveStyle({
+    const h8BadgeEl = screen.getByTestId('square-badge')
+    expect(h8BadgeEl).toHaveClass('board-square-badge--edge-top')
+    expect(h8BadgeEl).toHaveClass('board-square-badge--edge-right')
+    expect(h8BadgeEl.parentElement).toHaveStyle({
       left: '87.5%',
       top: '0%',
     })

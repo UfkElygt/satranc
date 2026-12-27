@@ -22,8 +22,8 @@ import {
   isSuboptimalLabel,
   MOVE_LABELS,
   moveLabelBadge,
-  type MoveLabel,
 } from '../analysis/classify'
+import { BadgeGlyph } from '../components/BadgeGlyph'
 import {
   Board,
   type BoardArrow,
@@ -83,10 +83,6 @@ type VariationState = {
 const ZERO_SCORE: EvalScore = { type: 'cp', value: 0 }
 const BEST_MOVE_ARROW_COLOR = '#5c9a42'
 const VARIATION_EVAL_DEPTH = 12
-
-function labelBadgeModifier(label: MoveLabel): string {
-  return `move-badge--${moveLabelBadge(label).tone}`
-}
 
 function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
   return (
@@ -788,7 +784,14 @@ export function AnalysisPage({
 
         {currentAnalysis ? (
           <>
-            <div className="analysis-detail" data-testid="analysis-detail">
+            <div
+              className={
+                selectedAnalyzedPly
+                  ? `analysis-detail analysis-detail--${moveLabelBadge(selectedAnalyzedPly.label).tone}`
+                  : 'analysis-detail'
+              }
+              data-testid="analysis-detail"
+            >
               {selectedAnalyzedPly ? (
                 <>
                   <div className="analysis-detail-header">
@@ -798,10 +801,18 @@ export function AnalysisPage({
                         : `${selectedAnalyzedPly.moveNumber}... ${selectedAnalyzedPly.san}`}
                     </span>
                     <span
-                      className={`move-badge ${labelBadgeModifier(selectedAnalyzedPly.label)}`}
+                      className={`analysis-quality-pill analysis-quality-pill--${moveLabelBadge(selectedAnalyzedPly.label).tone}`}
                     >
-                      {moveLabelBadge(selectedAnalyzedPly.label).symbol}{' '}
-                      {selectedAnalyzedPly.label}
+                      <span
+                        className={`badge-medallion badge-medallion--${moveLabelBadge(selectedAnalyzedPly.label).tone}`}
+                      >
+                        <BadgeGlyph
+                          symbol={moveLabelBadge(selectedAnalyzedPly.label).symbol}
+                        />
+                      </span>
+                      <span className="analysis-quality-text">
+                        {selectedAnalyzedPly.label}
+                      </span>
                     </span>
                   </div>
                   {showBetterMove && selectedAnalyzedPly.bestSan ? (
@@ -879,19 +890,25 @@ export function AnalysisPage({
                 </tr>
               </thead>
               <tbody>
-                {MOVE_LABELS.map((label) => (
-                  <tr key={label}>
-                    <th scope="row">
-                      <span
-                        className={`move-badge ${labelBadgeModifier(label)}`}
-                      >
-                        {label}
-                      </span>
-                    </th>
-                    <td>{currentAnalysis.counts.w[label]}</td>
-                    <td>{currentAnalysis.counts.b[label]}</td>
-                  </tr>
-                ))}
+                {MOVE_LABELS.map((label) => {
+                  const badge = moveLabelBadge(label)
+                  return (
+                    <tr key={label}>
+                      <th scope="row">
+                        <span className="analysis-summary-class">
+                          <span
+                            className={`badge-medallion badge-medallion--sm badge-medallion--${badge.tone}`}
+                          >
+                            <BadgeGlyph symbol={badge.symbol} />
+                          </span>
+                          <span>{label}</span>
+                        </span>
+                      </th>
+                      <td>{currentAnalysis.counts.w[label]}</td>
+                      <td>{currentAnalysis.counts.b[label]}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
 
@@ -911,16 +928,18 @@ export function AnalysisPage({
                       aria-current={
                         effectivePly === pair.white.ply ? 'step' : undefined
                       }
+                      title={pair.white.label}
                       onClick={() => selectPly(pair.white.ply)}
                     >
                       <span className="analysis-move-san">
                         {pair.white.san}
                       </span>
                       <span
-                        className={`move-badge ${labelBadgeModifier(pair.white.label)}`}
+                        className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(pair.white.label).tone}`}
                       >
-                        {moveLabelBadge(pair.white.label).symbol}{' '}
-                        {pair.white.label}
+                        <BadgeGlyph
+                          symbol={moveLabelBadge(pair.white.label).symbol}
+                        />
                       </span>
                     </button>
                     {blackPly ? (
@@ -934,16 +953,18 @@ export function AnalysisPage({
                         aria-current={
                           effectivePly === blackPly.ply ? 'step' : undefined
                         }
+                        title={blackPly.label}
                         onClick={() => selectPly(blackPly.ply)}
                       >
                         <span className="analysis-move-san">
                           {blackPly.san}
                         </span>
                         <span
-                          className={`move-badge ${labelBadgeModifier(blackPly.label)}`}
+                          className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(blackPly.label).tone}`}
                         >
-                          {moveLabelBadge(blackPly.label).symbol}{' '}
-                          {blackPly.label}
+                          <BadgeGlyph
+                            symbol={moveLabelBadge(blackPly.label).symbol}
+                          />
                         </span>
                       </button>
                     ) : (
