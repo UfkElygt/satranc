@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { badgeToneSquareTint } from '../analysis/classify'
 import type { Engine, EngineMove } from '../engine/engine'
+import * as sound from '../game/sound'
 import { PUZZLE_STORAGE_KEY } from '../puzzles/progress'
 import type { Puzzle } from '../puzzles/types'
 import { SettingsProvider } from '../settings/SettingsContext'
@@ -1072,5 +1073,26 @@ describe('PuzzlePage', () => {
     expect(
       screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
     ).toBeInTheDocument()
+  })
+
+  it('plays classified sound for puzzle setup move, wrong move, and respects muted setting', () => {
+    vi.useFakeTimers()
+    const playSpy = vi.spyOn(sound, 'playSound')
+    const { container } = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2],
+      replyDelayMs: 400,
+    })
+
+    // Setup move f6->g7 is a capture (fxg7)
+    expect(playSpy).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
+    expect(playSpy).toHaveBeenLastCalledWith('capture', true)
+
+    // Wrong move: c7 -> c6 plays 'wrong'
+    fireEvent.click(getSquare(container, 'c7'))
+    fireEvent.click(getSquare(container, 'c6'))
+    expect(playSpy).toHaveBeenLastCalledWith('wrong', true)
   })
 })

@@ -104,6 +104,14 @@ export function SettingsPage() {
             />
             <span>Koordinatları göster</span>
           </label>
+          <label className="settings-checkbox">
+            <input
+              type="checkbox"
+              checked={settings.soundEnabled}
+              onChange={(e) => update({ soundEnabled: e.target.checked })}
+            />
+            <span>Ses efektleri</span>
+          </label>
         </div>
       </aside>
     </>

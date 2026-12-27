@@ -9,6 +9,12 @@ import {
 } from '../components/Board'
 import { Engine, type EngineMove } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
+import {
+  classifyBoardMove,
+  classifyUciMove,
+  playSound,
+  type SoundType,
+} from '../game/sound'
 import { loadPuzzles } from '../puzzles/loadPuzzles'
 import {
   DEFAULT_PROGRESS,
@@ -33,6 +39,7 @@ import {
 import { recordThemeResult, summarizeThemeStrengths } from '../puzzles/stats'
 import { THEME_FILTERS } from '../puzzles/themes'
 import type { Puzzle } from '../puzzles/types'
+import { useSettings } from '../settings/SettingsContext'
 
 export type PuzzlePageProps = {
   puzzles?: Puzzle[]
@@ -79,6 +86,12 @@ export function PuzzlePage({
   replyDelayMs = DEFAULT_REPLY_DELAY_MS,
   random = Math.random,
 }: PuzzlePageProps) {
+  const { settings } = useSettings()
+  const soundEnabledRef = useRef<boolean>(settings.soundEnabled)
+  useEffect(() => {
+    soundEnabledRef.current = settings.soundEnabled
+  }, [settings.soundEnabled])
+
   const activeStorage = useMemo(
     () => storage ?? getDefaultStorage(),
     [storage],
@@ -122,6 +135,11 @@ export function PuzzlePage({
 
   const [setupPending, setSetupPending] = useState<boolean>(
     () => Boolean(puzzlesProp && setupDelayMs > 0),
+  )
+  const initialSetupSoundRef = useRef<SoundType>(
+    session
+      ? classifyUciMove(session.puzzle.fen, session.puzzle.moves[0])
+      : 'move',
   )
   const [feedback, setFeedback] = useState<FeedbackState>('idle')
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0)
@@ -187,6 +205,7 @@ export function PuzzlePage({
     if (puzzlesProp && setupDelayMs > 0) {
       scheduleTimer(() => {
         setSetupPending(false)
+        playSound(initialSetupSoundRef.current, soundEnabledRef.current)
       }, setupDelayMs)
     }
     return () => {
@@ -231,9 +250,14 @@ export function PuzzlePage({
       setMoveBadge(null)
       outcomeAppliedRef.current = false
       if (nextSession && setupDelayMs > 0) {
+        const setupSound = classifyUciMove(
+          nextSession.puzzle.fen,
+          nextSession.puzzle.moves[0],
+        )
         setSetupPending(true)
         scheduleTimer(() => {
           setSetupPending(false)
+          playSound(setupSound, soundEnabledRef.current)
         }, setupDelayMs)
       } else {
         setSetupPending(false)
@@ -345,6 +369,7 @@ export function PuzzlePage({
         const fenAfterWrong = chessAfterWrong.fen()
         const played = { from: move.from, to: move.to }
 
+        playSound('wrong', settings.soundEnabled)
         setSession(res.session)
         setFeedback('wrong')
         setHintLevel(0)
@@ -444,6 +469,7 @@ export function PuzzlePage({
         return true
       }
 
+      playSound(classifyBoardMove(session.fen, move), settings.soundEnabled)
       setHintLevel(0)
       setSession(res.session)
       setMoveBadge({
@@ -470,7 +496,12 @@ export function PuzzlePage({
       setReplyPending(true)
       const pendingSession = res.session
       scheduleTimer(() => {
+        const replySound = classifyUciMove(
+          pendingSession.fen,
+          pendingSession.puzzle.moves[pendingSession.ply],
+        )
         const replied = opponentReply(pendingSession)
+        playSound(replySound, soundEnabledRef.current)
         setSession(replied)
         setReplyPending(false)
         if (replied.status !== 'solved') {
@@ -494,6 +525,7 @@ export function PuzzlePage({
       replyDelayMs,
       scheduleTimer,
       session,
+      settings.soundEnabled,
       usedHint,
       wrongAttempt,
     ],
@@ -539,6 +571,7 @@ export function PuzzlePage({
         return
       }
 
+      const stepSound = classifyUciMove(cur.fen, cur.puzzle.moves[cur.ply])
       const chess = new Chess(cur.fen)
       let next: PuzzleSession
       if (chess.turn() === cur.playerColor) {
@@ -552,6 +585,7 @@ export function PuzzlePage({
         next = opponentReply(cur)
       }
 
+      playSound(stepSound, soundEnabledRef.current)
       setSession(next)
 
       if (next.status === 'solved' || next.ply >= next.puzzle.moves.length) {
@@ -807,43 +841,6 @@ export function PuzzlePage({
               {statusText}
             </p>
 
-            {wrongAttempt ? (
-              <button
-                type="button"
-                className="bot-action-btn puzzle-retry-btn"
-                onClick={handleRetryMove}
-              >
-                Tekrar dene
-              </button>
-            ) : null}
-
-            <div className="puzzle-actions">
-              <button
-                type="button"
-                className="bot-action-btn"
-                onClick={handleHint}
-                disabled={!canInteract}
-              >
-                İpucu
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                onClick={handleShowSolution}
-                disabled={!canInteract}
-              >
-                Çözümü göster
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="bot-primary-btn"
-              onClick={handleNextPuzzle}
-            >
-              Sonraki bulmaca
-            </button>
-
             {ended ? (
               <div className="puzzle-meta">
                 <p className="puzzle-meta-rating">
@@ -913,6 +910,47 @@ export function PuzzlePage({
             </>
           )}
         </section>
+
+        {!loading && !loadError && session ? (
+          <div className="panel-footer">
+            {wrongAttempt ? (
+              <button
+                type="button"
+                className="bot-action-btn puzzle-retry-btn"
+                onClick={handleRetryMove}
+              >
+                Tekrar dene
+              </button>
+            ) : null}
+
+            <div className="puzzle-actions">
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleHint}
+                disabled={!canInteract}
+              >
+                İpucu
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleShowSolution}
+                disabled={!canInteract}
+              >
+                Çözümü göster
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="bot-primary-btn"
+              onClick={handleNextPuzzle}
+            >
+              Sonraki bulmaca
+            </button>
+          </div>
+        ) : null}
       </aside>
     </>
   )

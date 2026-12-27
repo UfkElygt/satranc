@@ -10,6 +10,7 @@ import {
 import type { BadgeTone } from '../analysis/classify'
 import { squareStyles } from '../game/squareStyles'
 import { useSettings } from '../settings/SettingsContext'
+import { BadgeGlyph } from './BadgeGlyph'
 import { PromotionPicker, type PromotionPiece } from './PromotionPicker'
 
 export type { PromotionPiece }
@@ -357,9 +358,16 @@ export function Board({
             data-testid="square-badge"
             data-square={squareBadge.square}
             aria-label={squareBadge.label}
-            className={`board-square-badge board-square-badge--${squareBadge.tone}`}
+            className={[
+              'board-square-badge',
+              `board-square-badge--${squareBadge.tone}`,
+              badgeCoords.row === 0 ? 'board-square-badge--edge-top' : '',
+              badgeCoords.col === 7 ? 'board-square-badge--edge-right' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
           >
-            {squareBadge.symbol}
+            <BadgeGlyph symbol={squareBadge.symbol} />
           </span>
         </div>
       ) : null}

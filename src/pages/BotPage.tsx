@@ -3,7 +3,9 @@ import { Board } from '../components/Board'
 import { MoveList } from '../components/MoveList'
 import { Engine } from '../engine/engine'
 import { BOT_LEVELS, type BotLevel } from '../engine/levels'
+import { classifyMoveSound, playSound } from '../game/sound'
 import { useBotGame, type ColorChoice } from '../game/useBotGame'
+import { useSettings } from '../settings/SettingsContext'
 
 export type BotPageProps = {
   engine?: Engine
@@ -50,6 +52,7 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
   }, [engine])
 
   const activeEngine = engine ?? internalEngine
+  const { settings } = useSettings()
   const {
     fen,
     sans,
@@ -65,6 +68,19 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
     showHint,
     retryBotMove,
   } = useBotGame(activeEngine)
+
+  const prevSansLenRef = useRef<number>(sans.length)
+  useEffect(() => {
+    const prevLen = prevSansLenRef.current
+    prevSansLenRef.current = sans.length
+    if (sans.length > prevLen) {
+      const lastSan = sans[sans.length - 1]
+      playSound(
+        classifyMoveSound({ san: lastSan }, { isGameOver: result.over }),
+        settings.soundEnabled,
+      )
+    }
+  }, [result.over, sans, settings.soundEnabled])
 
   const [selectedLevelId, setSelectedLevelId] = useState<string>(
     BOT_LEVELS[0].id,
@@ -161,44 +177,6 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
           </div>
         </fieldset>
 
-        <button
-          type="button"
-          className="bot-primary-btn"
-          onClick={handleNewGame}
-        >
-          Yeni oyun
-        </button>
-
-        <div className="bot-actions">
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={undo}
-            disabled={!canUndo}
-          >
-            Geri al
-          </button>
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={showHint}
-            disabled={!canHint}
-          >
-            İpucu
-          </button>
-        </div>
-
-        {onAnalyze && !result.over ? (
-          <button
-            type="button"
-            className="bot-action-btn"
-            onClick={handleAnalyze}
-            disabled={sans.length === 0}
-          >
-            Oyunu analiz et
-          </button>
-        ) : null}
-
         {thinking ? (
           <p className="bot-thinking" role="status">
             Bot düşünüyor…
@@ -245,6 +223,46 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
         ) : null}
 
         <MoveList sans={sans} />
+
+        <div className="panel-footer">
+          <div className="bot-actions">
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={undo}
+              disabled={!canUndo}
+            >
+              Geri al
+            </button>
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={showHint}
+              disabled={!canHint}
+            >
+              İpucu
+            </button>
+          </div>
+
+          {onAnalyze && !result.over ? (
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={handleAnalyze}
+              disabled={sans.length === 0}
+            >
+              Oyunu analiz et
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            className="bot-primary-btn"
+            onClick={handleNewGame}
+          >
+            Yeni oyun
+          </button>
+        </div>
       </aside>
     </>
   )

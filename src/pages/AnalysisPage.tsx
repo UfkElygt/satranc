@@ -1,4 +1,4 @@
-import { DEFAULT_POSITION } from 'chess.js'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
 import {
   useCallback,
   useEffect,
@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   analyzeGame,
+  extractPgnPlayers,
   parsePgnOrSans,
   type AnalyzedPly,
   type GameAnalysis,
@@ -22,18 +23,27 @@ import {
   isSuboptimalLabel,
   MOVE_LABELS,
   moveLabelBadge,
-  type MoveLabel,
 } from '../analysis/classify'
-import { Board, type BoardArrow, type SquareBadge } from '../components/Board'
+import { BadgeGlyph } from '../components/BadgeGlyph'
+import {
+  Board,
+  type BoardArrow,
+  type BoardMove,
+  type SquareBadge,
+} from '../components/Board'
 import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
+import { classifyMoveSound, isFenGameOver, playSound } from '../game/sound'
+import { useSettings } from '../settings/SettingsContext'
 
 export type AnalysisGameInput = {
   id: number
   sans: string[]
   orientation?: 'white' | 'black'
+  whiteName?: string
+  blackName?: string
 }
 
 export type AnalysisPageProps = {
@@ -47,6 +57,8 @@ type AnalysisJob = {
   jobId: number
   sans: string[]
   orientation: 'white' | 'black'
+  whiteName?: string
+  blackName?: string
 }
 
 type RunState = {
@@ -56,12 +68,26 @@ type RunState = {
   analysis: GameAnalysis | null
 }
 
+type VariationMove = {
+  san: string
+  from: string
+  to: string
+  fenAfter: string
+}
+
+type VariationState = {
+  jobId: number
+  baseFen: string
+  baseScore: EvalScore
+  moves: VariationMove[]
+  score: EvalScore
+  bestMove: EngineMove | null
+  evaluating: boolean
+}
+
 const ZERO_SCORE: EvalScore = { type: 'cp', value: 0 }
 const BEST_MOVE_ARROW_COLOR = '#5c9a42'
-
-function labelBadgeModifier(label: MoveLabel): string {
-  return `move-badge--${moveLabelBadge(label).tone}`
-}
+const VARIATION_EVAL_DEPTH = 12
 
 function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
   return (
@@ -71,12 +97,35 @@ function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
   )
 }
 
-function canMoveNever(): boolean {
-  return false
+function terminalScoreForChess(chess: Chess): EvalScore | null {
+  if (chess.isCheckmate()) {
+    return { type: 'checkmate', winner: chess.turn() === 'w' ? 'b' : 'w' }
+  }
+  if (chess.isGameOver()) {
+    return ZERO_SCORE
+  }
+  return null
 }
 
-function onMoveNever(): boolean {
-  return false
+function resolveMoveSan(
+  fen: string,
+  move: EngineMove | null | undefined,
+): string | null {
+  if (!move) {
+    return null
+  }
+  try {
+    const probe = new Chess(fen)
+    return (
+      probe.move(
+        move.promotion
+          ? { from: move.from, to: move.to, promotion: move.promotion }
+          : { from: move.from, to: move.to },
+      )?.san ?? null
+    )
+  } catch {
+    return null
+  }
 }
 
 export function AnalysisPage({
@@ -85,6 +134,7 @@ export function AnalysisPage({
   isActive = true,
   fetchChessCom = fetchChessComGames,
 }: AnalysisPageProps) {
+  const { settings } = useSettings()
   const ownedEngineRef = useRef<Engine | null>(null)
 
   const internalEngine = useMemo<Engine>(() => {
@@ -129,6 +179,8 @@ export function AnalysisPage({
           jobId: 1,
           sans: game.sans,
           orientation: game.orientation ?? 'white',
+          whiteName: game.whiteName,
+          blackName: game.blackName,
         }
       : null,
   )
@@ -143,16 +195,55 @@ export function AnalysisPage({
   } | null>(null)
   const [pgnText, setPgnText] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
+  const [importsOpen, setImportsOpen] = useState<boolean>(
+    () => !(game && game.sans.length > 0),
+  )
+  const [variation, setVariation] = useState<VariationState | null>(null)
+  const moveListRef = useRef<HTMLOListElement | null>(null)
+  const variationRef = useRef<VariationState | null>(null)
+  const variationReqIdRef = useRef<number>(0)
+  const variationEvaluatingRef = useRef<boolean>(false)
+  const mountedRef = useRef<boolean>(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      variationReqIdRef.current += 1
+      if (variationEvaluatingRef.current) {
+        variationEvaluatingRef.current = false
+        activeEngine.cancel()
+      }
+    }
+  }, [activeEngine])
+
+  useEffect(() => {
+    variationRef.current = variation
+  }, [variation])
+
+  const clearVariation = useCallback(() => {
+    variationReqIdRef.current += 1
+    if (variationEvaluatingRef.current) {
+      variationEvaluatingRef.current = false
+      activeEngine.cancel()
+    }
+    variationRef.current = null
+    setVariation(null)
+  }, [activeEngine])
 
   if (incomingGameId !== seenGameId) {
     setSeenGameId(incomingGameId)
     setShowBeforeState(null)
+    setVariation(null)
     if (game && game.sans.length > 0) {
       setPgnError(null)
+      setImportsOpen(false)
       setJob((prev) => ({
         jobId: (prev?.jobId ?? 0) + 1,
         sans: game.sans,
         orientation: game.orientation ?? 'white',
+        whiteName: game.whiteName,
+        blackName: game.blackName,
       }))
     }
   }
@@ -238,22 +329,125 @@ export function AnalysisPage({
   const effectivePly = currentAnalysis
     ? Math.min(Math.max(rawSelectedPly, 0), maxPly)
     : 0
+  const effectivePlyRef = useRef<number>(effectivePly)
+  useEffect(() => {
+    effectivePlyRef.current = effectivePly
+  }, [effectivePly])
 
   const selectPly = useCallback(
     (ply: number) => {
       if (!job) return
+      clearVariation()
+      const prevPly = effectivePlyRef.current
+      effectivePlyRef.current = ply
       setShowBeforeState(null)
       setSelectedPlyState({ jobId: job.jobId, ply })
+      if (ply >= 1 && ply !== prevPly && currentAnalysis) {
+        const target = currentAnalysis.plies[ply - 1]
+        if (target) {
+          playSound(
+            classifyMoveSound(
+              { san: target.san },
+              {
+                isGameOver:
+                  target.scoreAfter.type === 'checkmate' ||
+                  isFenGameOver(target.fenAfter),
+              },
+            ),
+            settings.soundEnabled,
+          )
+        }
+      }
     },
-    [job],
+    [clearVariation, currentAnalysis, job, settings.soundEnabled],
   )
 
-  useEffect(() => {
-    if (!isActive || !currentAnalysis || !job) {
+  const evaluateVariationFen = useCallback(
+    (fen: string, expectedJobId: number) => {
+      const chess = new Chess(fen)
+      const terminal = terminalScoreForChess(chess)
+      if (terminal) {
+        variationReqIdRef.current += 1
+        variationEvaluatingRef.current = false
+        setVariation((prev) =>
+          prev && prev.jobId === expectedJobId
+            ? { ...prev, score: terminal, bestMove: null, evaluating: false }
+            : prev,
+        )
+        return
+      }
+
+      const reqId = ++variationReqIdRef.current
+      if (variationEvaluatingRef.current) {
+        activeEngine.cancel()
+      }
+      variationEvaluatingRef.current = true
+      setVariation((prev) =>
+        prev && prev.jobId === expectedJobId
+          ? { ...prev, evaluating: true }
+          : prev,
+      )
+
+      void activeEngine
+        .evaluate(fen, { depth: VARIATION_EVAL_DEPTH })
+        .then((result) => {
+          if (!mountedRef.current || reqId !== variationReqIdRef.current) {
+            return
+          }
+          variationEvaluatingRef.current = false
+          setVariation((prev) =>
+            prev && prev.jobId === expectedJobId
+              ? {
+                  ...prev,
+                  score: result ? result.score : prev.score,
+                  bestMove: result ? result.bestMove : null,
+                  evaluating: false,
+                }
+              : prev,
+          )
+        })
+        .catch(() => {
+          if (!mountedRef.current || reqId !== variationReqIdRef.current) {
+            return
+          }
+          variationEvaluatingRef.current = false
+          setVariation((prev) =>
+            prev && prev.jobId === expectedJobId
+              ? { ...prev, bestMove: null, evaluating: false }
+              : prev,
+          )
+        })
+    },
+    [activeEngine],
+  )
+
+  const handleUndoVariation = useCallback(() => {
+    const cur = variationRef.current
+    if (!cur || cur.moves.length === 0) {
       return
     }
-    const activeJobId = job.jobId
-    const totalPlies = currentAnalysis.plies.length
+    if (cur.moves.length === 1) {
+      clearVariation()
+      return
+    }
+    const nextMoves = cur.moves.slice(0, -1)
+    const topMove = nextMoves[nextMoves.length - 1]
+    const nextVar: VariationState = {
+      ...cur,
+      moves: nextMoves,
+      bestMove: null,
+      evaluating: true,
+    }
+    variationRef.current = nextVar
+    setVariation(nextVar)
+    evaluateVariationFen(topMove.fenAfter, cur.jobId)
+  }, [clearVariation, evaluateVariationFen])
+
+  useEffect(() => {
+    if (!isActive) {
+      return
+    }
+    const totalPlies = currentAnalysis ? currentAnalysis.plies.length : 0
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) {
@@ -270,29 +464,22 @@ export function AnalysisPage({
         return
       }
       if (event.key === 'ArrowLeft') {
-        event.preventDefault()
-        setShowBeforeState(null)
-        setSelectedPlyState((prev) => {
-          const base =
-            prev && prev.jobId === activeJobId
-              ? prev.ply
-              : totalPlies > 0
-                ? 1
-                : 0
-          return { jobId: activeJobId, ply: Math.max(0, base - 1) }
-        })
+        if (variationRef.current && variationRef.current.moves.length > 0) {
+          event.preventDefault()
+          handleUndoVariation()
+        } else if (currentAnalysis && job) {
+          event.preventDefault()
+          selectPly(Math.max(0, effectivePlyRef.current - 1))
+        }
       } else if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        setShowBeforeState(null)
-        setSelectedPlyState((prev) => {
-          const base =
-            prev && prev.jobId === activeJobId
-              ? prev.ply
-              : totalPlies > 0
-                ? 1
-                : 0
-          return { jobId: activeJobId, ply: Math.min(totalPlies, base + 1) }
-        })
+        if (
+          currentAnalysis &&
+          job &&
+          (!variationRef.current || variationRef.current.moves.length === 0)
+        ) {
+          event.preventDefault()
+          selectPly(Math.min(totalPlies, effectivePlyRef.current + 1))
+        }
       }
     }
 
@@ -300,23 +487,28 @@ export function AnalysisPage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [currentAnalysis, isActive, job])
+  }, [currentAnalysis, handleUndoVariation, isActive, job, selectPly])
 
   const selectedAnalyzedPly: AnalyzedPly | null =
     currentAnalysis && effectivePly >= 1
       ? (currentAnalysis.plies[effectivePly - 1] ?? null)
       : null
 
-  const showBetterMove = Boolean(
+  const hasDifferentBestMove = Boolean(
     selectedAnalyzedPly &&
-      isSuboptimalLabel(selectedAnalyzedPly.label) &&
       selectedAnalyzedPly.bestMove &&
       selectedAnalyzedPly.bestSan &&
       isDifferentMove(selectedAnalyzedPly.played, selectedAnalyzedPly.bestMove),
   )
 
+  const showBetterMove = Boolean(
+    selectedAnalyzedPly &&
+      isSuboptimalLabel(selectedAnalyzedPly.label) &&
+      hasDifferentBestMove,
+  )
+
   const showBefore = Boolean(
-    showBetterMove &&
+    hasDifferentBestMove &&
       job &&
       showBeforeState &&
       showBeforeState.jobId === job.jobId &&
@@ -332,33 +524,86 @@ export function AnalysisPage({
     )
   }, [effectivePly, job])
 
-  const currentFen = selectedAnalyzedPly
+  const activeJobId = job?.jobId ?? 0
+  const activeVariation =
+    variation && variation.jobId === activeJobId && variation.moves.length > 0
+      ? variation
+      : null
+  const inVariation = activeVariation !== null
+
+  const mainFen = selectedAnalyzedPly
     ? showBefore
       ? selectedAnalyzedPly.fenBefore
       : selectedAnalyzedPly.fenAfter
     : (currentAnalysis?.startFen ?? DEFAULT_POSITION)
 
-  const currentScore = selectedAnalyzedPly
+  const mainScore = selectedAnalyzedPly
     ? showBefore
       ? selectedAnalyzedPly.scoreBefore
       : selectedAnalyzedPly.scoreAfter
     : (currentAnalysis?.startScore ?? ZERO_SCORE)
 
-  const currentLastMove = useMemo(
+  const currentFen = activeVariation
+    ? activeVariation.moves[activeVariation.moves.length - 1].fenAfter
+    : mainFen
+
+  const currentScore = activeVariation ? activeVariation.score : mainScore
+
+  const startBestSan = useMemo(
     () =>
-      selectedAnalyzedPly && !showBefore
-        ? {
-            from: selectedAnalyzedPly.played.from,
-            to: selectedAnalyzedPly.played.to,
-          }
+      currentAnalysis
+        ? resolveMoveSan(currentAnalysis.startFen, currentAnalysis.startBestMove)
         : null,
-    [selectedAnalyzedPly, showBefore],
+    [currentAnalysis],
   )
 
+  const nextContinuationSan = useMemo(
+    () =>
+      selectedAnalyzedPly
+        ? resolveMoveSan(
+            selectedAnalyzedPly.fenAfter,
+            selectedAnalyzedPly.bestMoveAfter,
+          )
+        : null,
+    [selectedAnalyzedPly],
+  )
+
+  const variationBestSan = useMemo(
+    () =>
+      activeVariation && !activeVariation.evaluating
+        ? resolveMoveSan(currentFen, activeVariation.bestMove)
+        : null,
+    [activeVariation, currentFen],
+  )
+
+  useEffect(() => {
+    const listEl = moveListRef.current
+    if (!listEl) return
+    const activeBtn = listEl.querySelector<HTMLElement>(
+      '.analysis-move-btn--active',
+    )
+    activeBtn?.scrollIntoView?.({ block: 'nearest' })
+  }, [effectivePly])
+
+  const currentLastMove = useMemo(() => {
+    if (activeVariation) {
+      const lastVar = activeVariation.moves[activeVariation.moves.length - 1]
+      return { from: lastVar.from, to: lastVar.to }
+    }
+    return selectedAnalyzedPly && !showBefore
+      ? {
+          from: selectedAnalyzedPly.played.from,
+          to: selectedAnalyzedPly.played.to,
+        }
+      : null
+  }, [activeVariation, selectedAnalyzedPly, showBefore])
+
   const currentArrows = useMemo<BoardArrow[] | undefined>(() => {
-    const arrowMove = selectedAnalyzedPly
-      ? selectedAnalyzedPly.bestMove
-      : currentAnalysis?.startBestMove
+    const arrowMove = activeVariation
+      ? activeVariation.bestMove
+      : selectedAnalyzedPly
+        ? selectedAnalyzedPly.bestMove
+        : currentAnalysis?.startBestMove
     if (!arrowMove) {
       return undefined
     }
@@ -369,10 +614,10 @@ export function AnalysisPage({
         color: BEST_MOVE_ARROW_COLOR,
       },
     ]
-  }, [currentAnalysis, selectedAnalyzedPly])
+  }, [activeVariation, currentAnalysis, selectedAnalyzedPly])
 
   const currentSquareBadge = useMemo<SquareBadge | null>(() => {
-    if (!selectedAnalyzedPly || showBefore) {
+    if (activeVariation || !selectedAnalyzedPly || showBefore) {
       return null
     }
     return {
@@ -380,7 +625,79 @@ export function AnalysisPage({
       ...moveLabelBadge(selectedAnalyzedPly.label),
       label: selectedAnalyzedPly.label,
     }
-  }, [selectedAnalyzedPly, showBefore])
+  }, [activeVariation, selectedAnalyzedPly, showBefore])
+
+  const canMoveBoard = useCallback(() => !isAnalyzing, [isAnalyzing])
+
+  const handleBoardMove = useCallback(
+    (move: BoardMove): boolean => {
+      if (isAnalyzing) {
+        return false
+      }
+      const chess = new Chess(currentFen)
+      let applied
+      try {
+        applied = chess.move({
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion,
+        })
+      } catch {
+        return false
+      }
+      if (!applied) {
+        return false
+      }
+
+      playSound(
+        classifyMoveSound(applied, {
+          inCheck: chess.inCheck(),
+          isGameOver: chess.isGameOver(),
+        }),
+        settings.soundEnabled,
+      )
+
+      const nextFen = chess.fen()
+      const newMove: VariationMove = {
+        san: applied.san,
+        from: applied.from,
+        to: applied.to,
+        fenAfter: nextFen,
+      }
+      const base =
+        variationRef.current && variationRef.current.jobId === activeJobId
+          ? variationRef.current
+          : {
+              jobId: activeJobId,
+              baseFen: mainFen,
+              baseScore: mainScore,
+              moves: [],
+              score: mainScore,
+              bestMove: null,
+              evaluating: false,
+            }
+
+      const nextVar: VariationState = {
+        ...base,
+        moves: [...base.moves, newMove],
+        bestMove: null,
+        evaluating: true,
+      }
+      variationRef.current = nextVar
+      setVariation(nextVar)
+      evaluateVariationFen(nextFen, activeJobId)
+      return true
+    },
+    [
+      activeJobId,
+      currentFen,
+      evaluateVariationFen,
+      isAnalyzing,
+      mainFen,
+      mainScore,
+      settings.soundEnabled,
+    ],
+  )
 
   const movePairs = useMemo(() => {
     if (!currentAnalysis) {
@@ -404,21 +721,30 @@ export function AnalysisPage({
   }, [currentAnalysis])
 
   const handleRetry = useCallback(() => {
+    clearVariation()
     setShowBeforeState(null)
     setJob((prev) => (prev ? { ...prev, jobId: prev.jobId + 1 } : null))
-  }, [])
+  }, [clearVariation])
 
   const startAnalysisJob = useCallback(
-    (sans: string[], orientation: 'white' | 'black') => {
+    (
+      sans: string[],
+      orientation: 'white' | 'black',
+      players?: { whiteName?: string; blackName?: string },
+    ) => {
+      clearVariation()
       setPgnError(null)
       setShowBeforeState(null)
+      setImportsOpen(false)
       setJob((prev) => ({
         jobId: (prev?.jobId ?? 0) + 1,
         sans,
         orientation,
+        whiteName: players?.whiteName,
+        blackName: players?.blackName,
       }))
     },
-    [],
+    [clearVariation],
   )
 
   const handlePgnSubmit = useCallback(
@@ -429,7 +755,11 @@ export function AnalysisPage({
         setPgnError('Geçersiz PGN.')
         return
       }
-      startAnalysisJob(parsed, 'white')
+      const players = extractPgnPlayers(pgnText)
+      startAnalysisJob(parsed, 'white', {
+        whiteName: players.white,
+        blackName: players.black,
+      })
     },
     [pgnText, startAnalysisJob],
   )
@@ -444,6 +774,10 @@ export function AnalysisPage({
       startAnalysisJob(
         parsed,
         selectedGame.playerColor === 'b' ? 'black' : 'white',
+        {
+          whiteName: selectedGame.white.username || undefined,
+          blackName: selectedGame.black.username || undefined,
+        },
       )
     },
     [startAnalysisJob],
@@ -459,11 +793,11 @@ export function AnalysisPage({
             boardKey={job?.jobId ?? 0}
             fen={currentFen}
             orientation={activeOrientation}
-            canMove={canMoveNever}
-            onMove={onMoveNever}
+            canMove={canMoveBoard}
+            onMove={handleBoardMove}
             lastMove={currentLastMove}
             lastMoveColor={
-              selectedAnalyzedPly && !showBefore
+              !inVariation && selectedAnalyzedPly && !showBefore
                 ? badgeToneSquareTint(
                     moveLabelBadge(selectedAnalyzedPly.label).tone,
                   )
@@ -475,199 +809,42 @@ export function AnalysisPage({
         </div>
       </main>
       <aside className="right-panel analysis-panel" aria-label="Oyun analizi">
-        <h1 className="analysis-title">Oyun analizi</h1>
-
-        {isAnalyzing ? (
-          <p className="analysis-progress" role="status">
-            Analiz ediliyor… ({progress.done} / {progress.total})
-          </p>
-        ) : null}
-
-        {hasAnalysisError ? (
-          <div className="bot-error-banner" role="alert">
-            <p className="bot-error-text">Analiz tamamlanamadı.</p>
+        <div className="analysis-header-row">
+          <h1 className="analysis-title">Oyun analizi</h1>
+          {job ? (
             <button
               type="button"
-              className="bot-action-btn"
-              onClick={handleRetry}
+              className={
+                importsOpen
+                  ? 'bot-action-btn analysis-import-toggle analysis-import-toggle--active'
+                  : 'bot-action-btn analysis-import-toggle'
+              }
+              aria-expanded={importsOpen}
+              onClick={() => setImportsOpen((prev) => !prev)}
             >
-              Tekrar dene
+              {importsOpen ? 'Kapat' : 'Oyun yükle'}
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
-        {!job && !currentAnalysis && !isAnalyzing && !hasAnalysisError ? (
-          <p className="analysis-empty">
-            Analiz edilecek oyun yok. Bota karşı bir oyun oynayın veya PGN
-            yapıştırın.
-          </p>
-        ) : null}
-
-        {currentAnalysis ? (
-          <>
-            <div className="analysis-detail" data-testid="analysis-detail">
-              {selectedAnalyzedPly ? (
-                <>
-                  <div className="analysis-detail-header">
-                    <span className="analysis-detail-move">
-                      {selectedAnalyzedPly.color === 'w'
-                        ? `${selectedAnalyzedPly.moveNumber}. ${selectedAnalyzedPly.san}`
-                        : `${selectedAnalyzedPly.moveNumber}... ${selectedAnalyzedPly.san}`}
-                    </span>
-                    <span
-                      className={`move-badge ${labelBadgeModifier(selectedAnalyzedPly.label)}`}
-                    >
-                      {moveLabelBadge(selectedAnalyzedPly.label).symbol}{' '}
-                      {selectedAnalyzedPly.label}
-                    </span>
-                  </div>
-                  {showBetterMove && selectedAnalyzedPly.bestSan ? (
-                    <div className="analysis-better-row">
-                      <p className="analysis-better">
-                        Daha iyisi: {selectedAnalyzedPly.bestSan}
-                      </p>
-                      <button
-                        type="button"
-                        className={
-                          showBefore
-                            ? 'analysis-before-btn analysis-before-btn--active'
-                            : 'analysis-before-btn'
-                        }
-                        aria-pressed={showBefore}
-                        onClick={toggleShowBefore}
-                      >
-                        Hamle öncesini göster
-                      </button>
-                    </div>
-                  ) : null}
-                </>
-              ) : (
-                <p className="analysis-detail-start">Başlangıç konumu</p>
-              )}
+        <div
+          className={
+            job
+              ? 'analysis-imports analysis-imports--drawer'
+              : 'analysis-imports'
+          }
+          hidden={Boolean(job) && !importsOpen}
+          style={{
+            display: Boolean(job) && !importsOpen ? 'none' : undefined,
+          }}
+        >
+          {job ? (
+            <div className="analysis-drawer-header">
+              <span className="analysis-drawer-title">
+                Başka oyun yükle (Chess.com / PGN)
+              </span>
             </div>
-
-            <div className="analysis-nav">
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly <= 0}
-                onClick={() => selectPly(0)}
-              >
-                İlk
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly <= 0}
-                onClick={() => selectPly(Math.max(0, effectivePly - 1))}
-              >
-                Önceki
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly >= maxPly}
-                onClick={() => selectPly(Math.min(maxPly, effectivePly + 1))}
-              >
-                Sonraki
-              </button>
-              <button
-                type="button"
-                className="bot-action-btn"
-                disabled={effectivePly >= maxPly}
-                onClick={() => selectPly(maxPly)}
-              >
-                Son
-              </button>
-            </div>
-
-            <table className="analysis-summary" aria-label="Hamle özeti">
-              <thead>
-                <tr>
-                  <th scope="col">Sınıf</th>
-                  <th scope="col">Beyaz</th>
-                  <th scope="col">Siyah</th>
-                </tr>
-              </thead>
-              <tbody>
-                {MOVE_LABELS.map((label) => (
-                  <tr key={label}>
-                    <th scope="row">
-                      <span
-                        className={`move-badge ${labelBadgeModifier(label)}`}
-                      >
-                        {label}
-                      </span>
-                    </th>
-                    <td>{currentAnalysis.counts.w[label]}</td>
-                    <td>{currentAnalysis.counts.b[label]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <ol className="analysis-move-list" aria-label="Analiz hamleleri">
-              {movePairs.map((pair) => {
-                const blackPly = pair.black
-                return (
-                  <li key={pair.moveNumber} className="analysis-move-row">
-                    <span className="move-number">{pair.moveNumber}.</span>
-                    <button
-                      type="button"
-                      className={
-                        effectivePly === pair.white.ply
-                          ? 'analysis-move-btn analysis-move-btn--active'
-                          : 'analysis-move-btn'
-                      }
-                      aria-current={
-                        effectivePly === pair.white.ply ? 'step' : undefined
-                      }
-                      onClick={() => selectPly(pair.white.ply)}
-                    >
-                      <span className="analysis-move-san">
-                        {pair.white.san}
-                      </span>
-                      <span
-                        className={`move-badge ${labelBadgeModifier(pair.white.label)}`}
-                      >
-                        {moveLabelBadge(pair.white.label).symbol}{' '}
-                        {pair.white.label}
-                      </span>
-                    </button>
-                    {blackPly ? (
-                      <button
-                        type="button"
-                        className={
-                          effectivePly === blackPly.ply
-                            ? 'analysis-move-btn analysis-move-btn--active'
-                            : 'analysis-move-btn'
-                        }
-                        aria-current={
-                          effectivePly === blackPly.ply ? 'step' : undefined
-                        }
-                        onClick={() => selectPly(blackPly.ply)}
-                      >
-                        <span className="analysis-move-san">
-                          {blackPly.san}
-                        </span>
-                        <span
-                          className={`move-badge ${labelBadgeModifier(blackPly.label)}`}
-                        >
-                          {moveLabelBadge(blackPly.label).symbol}{' '}
-                          {blackPly.label}
-                        </span>
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                  </li>
-                )
-              })}
-            </ol>
-          </>
-        ) : null}
-
-        <div className="analysis-imports">
+          ) : null}
           <ChessComImport
             fetchChessCom={fetchChessCom}
             onSelectGame={handleSelectChessComGame}
@@ -701,6 +878,340 @@ export function AnalysisPage({
             </button>
           </form>
         </div>
+
+        {isAnalyzing ? (
+          <p className="analysis-progress" role="status">
+            Analiz ediliyor… ({progress.done} / {progress.total})
+          </p>
+        ) : null}
+
+        {hasAnalysisError ? (
+          <div className="bot-error-banner" role="alert">
+            <p className="bot-error-text">Analiz tamamlanamadı.</p>
+            <button
+              type="button"
+              className="bot-action-btn"
+              onClick={handleRetry}
+            >
+              Tekrar dene
+            </button>
+          </div>
+        ) : null}
+
+        {activeVariation ? (
+          <div
+            className="analysis-variation"
+            role="region"
+            aria-label="Deneme varyantı"
+          >
+            <div className="analysis-variation-header">
+              <span className="analysis-variation-title">Deneme varyantı</span>
+              {activeVariation.evaluating ? (
+                <span className="analysis-variation-status">
+                  Değerlendiriliyor…
+                </span>
+              ) : null}
+            </div>
+            <p className="analysis-variation-moves">
+              {activeVariation.moves.map((m) => m.san).join(' ')}
+            </p>
+            {variationBestSan ? (
+              <p className="analysis-best-line">
+                En iyi hamle: <strong>{variationBestSan}</strong>
+              </p>
+            ) : null}
+            <div className="analysis-variation-actions">
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleUndoVariation}
+              >
+                Geri al
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={clearVariation}
+              >
+                {currentAnalysis ? 'Ana oyuna dön' : 'Tahtayı sıfırla'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {!job && !currentAnalysis && !isAnalyzing && !hasAnalysisError ? (
+          <p className="analysis-empty">
+            Analiz edilecek oyun yok. Bota karşı bir oyun oynayın veya PGN
+            yapıştırın.
+          </p>
+        ) : null}
+
+        {currentAnalysis ? (
+          <>
+            <div
+              className={
+                selectedAnalyzedPly
+                  ? `analysis-detail analysis-detail--${moveLabelBadge(selectedAnalyzedPly.label).tone}`
+                  : 'analysis-detail'
+              }
+              data-testid="analysis-detail"
+            >
+              {selectedAnalyzedPly ? (
+                <>
+                  <div className="analysis-detail-header">
+                    <span className="analysis-detail-move">
+                      {selectedAnalyzedPly.color === 'w'
+                        ? `${selectedAnalyzedPly.moveNumber}. ${selectedAnalyzedPly.san}`
+                        : `${selectedAnalyzedPly.moveNumber}... ${selectedAnalyzedPly.san}`}
+                    </span>
+                    <span
+                      className={`analysis-quality-pill analysis-quality-pill--${moveLabelBadge(selectedAnalyzedPly.label).tone}`}
+                    >
+                      <span
+                        className={`badge-medallion badge-medallion--${moveLabelBadge(selectedAnalyzedPly.label).tone}`}
+                      >
+                        <BadgeGlyph
+                          symbol={moveLabelBadge(selectedAnalyzedPly.label).symbol}
+                        />
+                      </span>
+                      <span className="analysis-quality-text">
+                        {selectedAnalyzedPly.label}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="analysis-better-row">
+                    {showBetterMove && selectedAnalyzedPly.bestSan ? (
+                      <p className="analysis-better">
+                        Daha iyisi: <strong>{selectedAnalyzedPly.bestSan}</strong>
+                      </p>
+                    ) : hasDifferentBestMove && selectedAnalyzedPly.bestSan ? (
+                      <p className="analysis-best-line">
+                        En iyi hamle:{' '}
+                        <strong>{selectedAnalyzedPly.bestSan}</strong>
+                      </p>
+                    ) : (
+                      <p className="analysis-best-line">
+                        En iyi hamle:{' '}
+                        <strong>
+                          {selectedAnalyzedPly.bestSan ??
+                            selectedAnalyzedPly.san}
+                        </strong>
+                        {nextContinuationSan
+                          ? ` · Sonraki: ${nextContinuationSan}`
+                          : ''}
+                      </p>
+                    )}
+                    {hasDifferentBestMove && selectedAnalyzedPly.bestSan ? (
+                      <button
+                        type="button"
+                        className={
+                          showBefore
+                            ? 'analysis-before-btn analysis-before-btn--active'
+                            : 'analysis-before-btn'
+                        }
+                        aria-pressed={showBefore}
+                        onClick={toggleShowBefore}
+                      >
+                        Hamle öncesini göster
+                      </button>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="analysis-detail-start">Başlangıç konumu</p>
+                  {startBestSan ? (
+                    <p className="analysis-best-line">
+                      En iyi hamle: <strong>{startBestSan}</strong>
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </div>
+
+            <table className="analysis-summary" aria-label="Hamle özeti">
+              <thead>
+                <tr>
+                  <th scope="col">Sınıf</th>
+                  <th scope="col">
+                    <span>Beyaz</span>
+                    {job?.whiteName ? (
+                      <span className="analysis-player-nick">
+                        {' '}
+                        ({job.whiteName})
+                      </span>
+                    ) : null}
+                  </th>
+                  <th scope="col">
+                    <span>Siyah</span>
+                    {job?.blackName ? (
+                      <span className="analysis-player-nick">
+                        {' '}
+                        ({job.blackName})
+                      </span>
+                    ) : null}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {MOVE_LABELS.map((label) => {
+                  const badge = moveLabelBadge(label)
+                  return (
+                    <tr key={label}>
+                      <th scope="row">
+                        <span className="analysis-summary-class">
+                          <span
+                            className={`badge-medallion badge-medallion--sm badge-medallion--${badge.tone}`}
+                          >
+                            <BadgeGlyph symbol={badge.symbol} />
+                          </span>
+                          <span>{label}</span>
+                        </span>
+                      </th>
+                      <td>{currentAnalysis.counts.w[label]}</td>
+                      <td>{currentAnalysis.counts.b[label]}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+
+            <div className="analysis-move-card">
+              <div className="analysis-move-table-head" aria-hidden="true">
+                <span>#</span>
+                <span className="analysis-col-player">
+                  <span>Beyaz</span>
+                  {job?.whiteName ? (
+                    <span className="analysis-player-nick">
+                      {' '}
+                      ({job.whiteName})
+                    </span>
+                  ) : null}
+                </span>
+                <span className="analysis-col-player">
+                  <span>Siyah</span>
+                  {job?.blackName ? (
+                    <span className="analysis-player-nick">
+                      {' '}
+                      ({job.blackName})
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+              <ol
+                ref={moveListRef}
+                className="analysis-move-list"
+                aria-label="Analiz hamleleri"
+              >
+                {movePairs.map((pair) => {
+                  const blackPly = pair.black
+                  return (
+                    <li key={pair.moveNumber} className="analysis-move-row">
+                      <span className="move-number">{pair.moveNumber}.</span>
+                      <button
+                        type="button"
+                        className={
+                          effectivePly === pair.white.ply
+                            ? 'analysis-move-btn analysis-move-btn--active'
+                            : 'analysis-move-btn'
+                        }
+                        aria-current={
+                          effectivePly === pair.white.ply ? 'step' : undefined
+                        }
+                        title={pair.white.label}
+                        onClick={() => selectPly(pair.white.ply)}
+                      >
+                        <span className="analysis-move-san">
+                          {pair.white.san}
+                        </span>
+                        <span
+                          className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(pair.white.label).tone}`}
+                        >
+                          <BadgeGlyph
+                            symbol={moveLabelBadge(pair.white.label).symbol}
+                          />
+                        </span>
+                      </button>
+                      {blackPly ? (
+                        <button
+                          type="button"
+                          className={
+                            effectivePly === blackPly.ply
+                              ? 'analysis-move-btn analysis-move-btn--active'
+                              : 'analysis-move-btn'
+                          }
+                          aria-current={
+                            effectivePly === blackPly.ply ? 'step' : undefined
+                          }
+                          title={blackPly.label}
+                          onClick={() => selectPly(blackPly.ply)}
+                        >
+                          <span className="analysis-move-san">
+                            {blackPly.san}
+                          </span>
+                          <span
+                            className={`badge-medallion badge-medallion--sm badge-medallion--${moveLabelBadge(blackPly.label).tone}`}
+                          >
+                            <BadgeGlyph
+                              symbol={moveLabelBadge(blackPly.label).symbol}
+                            />
+                          </span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            </div>
+          </>
+        ) : null}
+
+        {currentAnalysis ? (
+          <div className="panel-footer">
+            <div className="analysis-nav">
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly <= 0}
+                onClick={() => selectPly(0)}
+              >
+                İlk
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly <= 0 && !inVariation}
+                onClick={() => {
+                  if (inVariation) {
+                    handleUndoVariation()
+                  } else {
+                    selectPly(Math.max(0, effectivePly - 1))
+                  }
+                }}
+              >
+                Önceki
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly >= maxPly}
+                onClick={() => selectPly(Math.min(maxPly, effectivePly + 1))}
+              >
+                Sonraki
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                disabled={effectivePly >= maxPly}
+                onClick={() => selectPly(maxPly)}
+              >
+                Son
+              </button>
+            </div>
+          </div>
+        ) : null}
       </aside>
     </>
   )

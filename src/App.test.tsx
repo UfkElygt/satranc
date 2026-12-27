@@ -7,12 +7,15 @@ describe('App shell', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
-  it('renders six sidebar items', () => {
+  it('renders five sidebar items without Arkadaş', () => {
     render(<App />)
-    const labels = ['Öğren', 'Bulmacalar', 'Bot', 'Arkadaş', 'Analiz', 'Ayarlar']
+    const labels = ['Öğren', 'Bulmacalar', 'Bot', 'Analiz', 'Ayarlar']
     for (const label of labels) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+    expect(
+      screen.queryByRole('button', { name: 'Arkadaş' }),
+    ).not.toBeInTheDocument()
   })
 
   it('defaults to bot section', () => {
@@ -30,7 +33,8 @@ describe('App shell', () => {
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
   })
 
-  it('unbuilt section shows Yakında', async () => {
+  it('opens Öğren page from sidebar without Yakında', async () => {
+    localStorage.clear()
     const user = userEvent.setup()
     render(<App />)
     await user.click(screen.getByRole('button', { name: 'Öğren' }))
@@ -39,7 +43,8 @@ describe('App shell', () => {
       'page',
     )
     expect(screen.getByRole('heading', { name: 'Öğren' })).toBeInTheDocument()
-    expect(screen.getByText(/Yakında/)).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 0 / 25')).toBeInTheDocument()
+    expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
   })
 
   it('opens Bulmacalar page from sidebar without Yakında', async () => {
@@ -131,7 +136,7 @@ describe('App shell', () => {
     ).not.toBeNull()
   })
 
-  it('opens Analiz directly from sidebar with empty state and leaves unbuilt sections as Yakında', async () => {
+  it('opens Analiz directly from sidebar with empty state', async () => {
     localStorage.clear()
     const user = userEvent.setup()
     render(<App />)
@@ -150,12 +155,6 @@ describe('App shell', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
-
-    for (const label of ['Öğren', 'Arkadaş']) {
-      await user.click(screen.getByRole('button', { name: label }))
-      expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
-      expect(screen.getByText('Yakında')).toBeInTheDocument()
-    }
   })
 
   it('transitions from Bot Oyunu analiz et to Analiz with moves, spawns worker lazily, and preserves state across tabs', async () => {
@@ -254,5 +253,41 @@ describe('App shell', () => {
     expect(screen.getByTestId('analysis-detail')).toHaveTextContent('1. e4')
 
     unmount()
+  })
+
+  it('toggles sound via small sidebar mute button and persists soundEnabled', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App />)
+
+    const muteBtn = screen.getByRole('button', { name: 'Sesi kapat' })
+    expect(muteBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(muteBtn)
+
+    const unmuteBtn = screen.getByRole('button', { name: 'Sesi aç' })
+    expect(unmuteBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('satranc.ayarlar')).toContain(
+      '"soundEnabled":false',
+    )
+
+    // Verify SettingsPage checkbox reflects the same muted state
+    await user.click(screen.getByRole('button', { name: 'Ayarlar' }))
+    expect(
+      screen.getByRole('checkbox', { name: 'Ses efektleri' }),
+    ).not.toBeChecked()
+
+    // Toggle sound back on via sidebar button
+    await user.click(unmuteBtn)
+    expect(screen.getByRole('button', { name: 'Sesi kapat' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(localStorage.getItem('satranc.ayarlar')).toContain(
+      '"soundEnabled":true',
+    )
+    expect(
+      screen.getByRole('checkbox', { name: 'Ses efektleri' }),
+    ).toBeChecked()
   })
 })

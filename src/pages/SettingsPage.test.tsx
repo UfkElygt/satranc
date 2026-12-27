@@ -74,6 +74,23 @@ describe('SettingsPage', () => {
       highlight: 'kirmizi',
       showMoveDots: true,
       showCoordinates: false,
+      soundEnabled: true,
+    })
+  })
+
+  it('toggles Ses efektleri checkbox and persists soundEnabled', async () => {
+    const user = userEvent.setup()
+    renderSettingsPage()
+
+    const soundCheckbox = screen.getByRole('checkbox', {
+      name: 'Ses efektleri',
+    })
+    expect(soundCheckbox).toBeChecked()
+
+    await user.click(soundCheckbox)
+    expect(soundCheckbox).not.toBeChecked()
+    expect(JSON.parse(localStorage.getItem('satranc.ayarlar')!)).toMatchObject({
+      soundEnabled: false,
     })
   })
 })

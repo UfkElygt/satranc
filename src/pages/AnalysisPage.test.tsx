@@ -12,6 +12,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChessComGame } from '../analysis/chessCom'
 import type { Engine, PositionEvaluation } from '../engine/engine'
+import * as sound from '../game/sound'
 import { SettingsProvider } from '../settings/SettingsContext'
 import { AnalysisPage, type AnalysisGameInput } from './AnalysisPage'
 
@@ -184,9 +185,9 @@ describe('AnalysisPage', () => {
     await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Geçersiz PGN.')
 
-    // Valid PGN -> clears alert, runs analysis, populates summary and annotated moves
+    // Valid PGN with White/Black headers -> clears alert, runs analysis, populates summary with player nicks and annotated moves
     await user.clear(textarea)
-    await user.type(textarea, '1. f3 e5 2. g4 Qh4#')
+    await user.paste('[White "ufuk"]\n[Black "magnus"]\n\n1. f3 e5 2. g4 Qh4#')
     await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -203,6 +204,8 @@ describe('AnalysisPage', () => {
     const summaryTable = screen.getByRole('table', { name: 'Hamle özeti' })
     expect(within(summaryTable).getByText('Beyaz')).toBeInTheDocument()
     expect(within(summaryTable).getByText('Siyah')).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(ufuk\)/)).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(magnus\)/)).toBeInTheDocument()
     expect(within(summaryTable).getByText('Büyük hata')).toBeInTheDocument()
   })
 
@@ -238,9 +241,10 @@ describe('AnalysisPage', () => {
     expect(f2Inner.style.background).toContain('rgba(196, 154, 58, 0.48)')
     expect(f3Inner.style.background).toContain('rgba(196, 154, 58, 0.48)')
 
-    // Navigate to ply 0 via İlk -> startBestMove green arrow e2->e4
+    // Navigate to ply 0 via İlk -> startBestMove green arrow e2->e4 and visible 'En iyi hamle: e4'
     await user.click(screen.getByRole('button', { name: 'İlk' }))
     expect(detail).toHaveTextContent('Başlangıç konumu')
+    expect(detail).toHaveTextContent('En iyi hamle: e4')
     expect(evalBar).toHaveTextContent('+0.2')
     expect(screen.getByRole('button', { name: 'İlk' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
@@ -274,7 +278,11 @@ describe('AnalysisPage', () => {
     expect(g2Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
     expect(g4Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
 
-    // ArrowLeft ignored when textarea is focused
+    // Import drawer auto-closes when a game is active; open via 'Oyun yükle' to test ArrowLeft ignore on focused textarea
+    expect(
+      screen.queryByRole('textbox', { name: 'PGN metni' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Oyun yükle' }))
     const textarea = screen.getByRole('textbox', { name: 'PGN metni' })
     textarea.focus()
     fireEvent.keyDown(textarea, { key: 'ArrowLeft' })
@@ -285,6 +293,7 @@ describe('AnalysisPage', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(detail).toHaveTextContent('2... Qh4#')
     expect(detail).toHaveTextContent('En iyi')
+    expect(detail).toHaveTextContent('En iyi hamle: Qh4#')
     expect(detail).not.toHaveTextContent('Daha iyisi:')
     expect(evalBar).toHaveTextContent('0-1')
     expect(
@@ -750,10 +759,19 @@ describe('AnalysisPage', () => {
     expect(
       await screen.findByRole('table', { name: 'Hamle özeti' }),
     ).toBeInTheDocument()
+    const summaryTable = screen.getByRole('table', { name: 'Hamle özeti' })
+    expect(within(summaryTable).getByText(/\(Opponent1\)/)).toBeInTheDocument()
+    expect(within(summaryTable).getByText(/\(hikaru\)/)).toBeInTheDocument()
 
     const detail = screen.getByTestId('analysis-detail')
     expect(detail).toHaveTextContent('1. f3')
     expect(screen.getByRole('button', { name: /Qh4#/ })).toBeInTheDocument()
+
+    // Import drawer automatically closed when match opened; reopen via 'Oyun yükle'
+    expect(
+      screen.queryByRole('textbox', { name: 'Chess.com kullanıcı adı' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Oyun yükle' }))
 
     // ArrowRight/ArrowLeft while focused in Chess.com input does NOT step the board
     usernameInput.focus()
@@ -881,5 +899,84 @@ describe('AnalysisPage', () => {
       within(list).queryByText(/StaleOpponent/),
     ).not.toBeInTheDocument()
     expect(within(list).getByText(/NewOpponent \(1600\)/)).toBeInTheDocument()
+  })
+
+  it('plays classified sound when stepping to plies >= 1 and stays silent on mount and ply 0', async () => {
+    const user = userEvent.setup()
+    const playSpy = vi.spyOn(sound, 'playSound')
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    expect(playSpy).not.toHaveBeenCalled()
+
+    // Stepping to ply 0 (İlk) stays silent
+    await user.click(screen.getByRole('button', { name: 'İlk' }))
+    expect(playSpy).not.toHaveBeenCalled()
+
+    // Stepping to ply 1 (1. f3) plays 'move'
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(playSpy).toHaveBeenLastCalledWith('move', true)
+
+    // Stepping to ply 4 (2... Qh4#) plays 'gameEnd'
+    await user.click(screen.getByRole('button', { name: 'Son' }))
+    expect(playSpy).toHaveBeenLastCalledWith('gameEnd', true)
+  })
+
+  it('lets the user make interactive variation moves during analysis, evaluates live, and returns to main line', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    // Add live evaluation for variation 1. f3 d5 (from ply 1 fenAfter)
+    const afterF3 = new Chess()
+    afterF3.move('f3')
+    afterF3.move('d5')
+    evals.set(afterF3.fen(), {
+      score: { type: 'cp', value: -120 },
+      bestMove: { from: 'd2', to: 'd4' },
+    })
+
+    const fake = createMapEngine(evals)
+    const { container } = renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+
+    // Currently at ply 1 (after 1. f3, Black to move). Play alternative 1... d5 on the board!
+    const d7 = container.querySelector<HTMLElement>('[data-square="d7"]')!
+    const d5 = container.querySelector<HTMLElement>('[data-square="d5"]')!
+    await user.click(d7)
+    await user.click(d5)
+
+    // Variation banner appears with SAN 'd5', live EvalBar updates to -1.2 (-120cp), and green bestMove arrow d2->d4 appears
+    const varBanner = screen.getByRole('region', { name: 'Deneme varyantı' })
+    expect(within(varBanner).getByText('d5')).toBeInTheDocument()
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
+    await waitFor(() => {
+      expect(evalBar).toHaveTextContent('-1.2')
+    })
+    expect(varBanner).toHaveTextContent('En iyi hamle: d4')
+    expect(
+      container
+        .querySelector('#analysis-board-board > svg marker')
+        ?.getAttribute('id'),
+    ).toContain('d2-d4')
+
+    // Click 'Ana oyuna dön' to return to ply 1 (1. f3)
+    await user.click(
+      within(varBanner).getByRole('button', { name: 'Ana oyuna dön' }),
+    )
+    expect(
+      screen.queryByRole('region', { name: 'Deneme varyantı' }),
+    ).not.toBeInTheDocument()
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(screen.getByTestId('square-badge')).toBeInTheDocument()
   })
 })

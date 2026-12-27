@@ -7,6 +7,7 @@ export type Settings = {
   highlight: string
   showMoveDots: boolean
   showCoordinates: boolean
+  soundEnabled: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -14,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highlight: 'sari',
   showMoveDots: true,
   showCoordinates: true,
+  soundEnabled: true,
 }
 
 export function findBoardTheme(id: string): BoardTheme {
@@ -53,7 +55,12 @@ export function normalizeSettings(raw: unknown): Settings {
       ? record.showCoordinates
       : DEFAULT_SETTINGS.showCoordinates
 
-  return { boardTheme, highlight, showMoveDots, showCoordinates }
+  const soundEnabled =
+    typeof record.soundEnabled === 'boolean'
+      ? record.soundEnabled
+      : DEFAULT_SETTINGS.soundEnabled
+
+  return { boardTheme, highlight, showMoveDots, showCoordinates, soundEnabled }
 }
 
 export function loadSettings(storage: Storage): Settings {

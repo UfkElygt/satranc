@@ -2,27 +2,16 @@ import { useCallback, useRef, useState } from 'react'
 import { Sidebar, type Section } from './components/Sidebar'
 import { AnalysisPage, type AnalysisGameInput } from './pages/AnalysisPage'
 import { BotPage } from './pages/BotPage'
+import { LearnPage } from './pages/LearnPage'
 import { PuzzlePage } from './pages/PuzzlePage'
 import { SettingsPage } from './pages/SettingsPage'
-import { SECTIONS } from './sections'
 import { SettingsProvider } from './settings/SettingsContext'
-
-function PlaceholderSection({ section }: { section: Section }) {
-  const label = SECTIONS.find((s) => s.id === section)?.label ?? section
-  return (
-    <main className="placeholder-page">
-      <div className="panel placeholder-card">
-        <h1 className="placeholder-title">{label}</h1>
-        <p className="placeholder-text">Yakında</p>
-      </div>
-    </main>
-  )
-}
 
 export default function App() {
   const [active, setActive] = useState<Section>('bot')
   const [analysisMounted, setAnalysisMounted] = useState(false)
   const [puzzlesMounted, setPuzzlesMounted] = useState(false)
+  const [learnMounted, setLearnMounted] = useState(false)
   const [analysisGame, setAnalysisGame] = useState<AnalysisGameInput | null>(
     null,
   )
@@ -33,6 +22,8 @@ export default function App() {
       setAnalysisMounted(true)
     } else if (section === 'bulmaca') {
       setPuzzlesMounted(true)
+    } else if (section === 'ogren') {
+      setLearnMounted(true)
     }
     setActive(section)
   }, [])
@@ -44,6 +35,8 @@ export default function App() {
         id,
         sans: data.sans,
         orientation: data.orientation,
+        whiteName: data.orientation === 'white' ? 'Sen' : 'Bot',
+        blackName: data.orientation === 'black' ? 'Sen' : 'Bot',
       })
       setAnalysisMounted(true)
       setActive('analiz')
@@ -77,13 +70,15 @@ export default function App() {
             <PuzzlePage isActive={active === 'bulmaca'} />
           </div>
         ) : null}
-        {active === 'bot' ||
-        active === 'analiz' ||
-        active === 'bulmaca' ? null : active === 'ayarlar' ? (
-          <SettingsPage />
-        ) : (
-          <PlaceholderSection section={active} />
-        )}
+        {learnMounted ? (
+          <div
+            style={{ display: active === 'ogren' ? 'contents' : 'none' }}
+            hidden={active !== 'ogren'}
+          >
+            <LearnPage />
+          </div>
+        ) : null}
+        {active === 'ayarlar' ? <SettingsPage /> : null}
       </div>
     </SettingsProvider>
   )
