@@ -66,4 +66,18 @@ describe('squareStyles', () => {
     expect(styles.d5?.background).not.toEqual(styles.e5?.background)
     expect(styles.e8?.background).toBeTruthy()
   })
+
+  it('colors hintSquare with highlightColor when provided', () => {
+    const styles = squareStyles({
+      selected: null,
+      targets: [],
+      lastMove: null,
+      checkSquare: null,
+      hintSquare: 'c7',
+      highlightColor: HIGHLIGHT,
+      showDots: true,
+    })
+
+    expect(styles.c7).toEqual({ background: HIGHLIGHT })
+  })
 })

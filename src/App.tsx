@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Sidebar, type Section } from './components/Sidebar'
 import { AnalysisPage, type AnalysisGameInput } from './pages/AnalysisPage'
 import { BotPage } from './pages/BotPage'
+import { PuzzlePage } from './pages/PuzzlePage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SECTIONS } from './sections'
 import { SettingsProvider } from './settings/SettingsContext'
@@ -21,6 +22,7 @@ function PlaceholderSection({ section }: { section: Section }) {
 export default function App() {
   const [active, setActive] = useState<Section>('bot')
   const [analysisMounted, setAnalysisMounted] = useState(false)
+  const [puzzlesMounted, setPuzzlesMounted] = useState(false)
   const [analysisGame, setAnalysisGame] = useState<AnalysisGameInput | null>(
     null,
   )
@@ -29,6 +31,8 @@ export default function App() {
   const handleSelectSection = useCallback((section: Section) => {
     if (section === 'analiz') {
       setAnalysisMounted(true)
+    } else if (section === 'bulmaca') {
+      setPuzzlesMounted(true)
     }
     setActive(section)
   }, [])
@@ -65,8 +69,17 @@ export default function App() {
             <AnalysisPage game={analysisGame} isActive={active === 'analiz'} />
           </div>
         ) : null}
-        {active === 'bot' || active === 'analiz' ? null : active ===
-          'ayarlar' ? (
+        {puzzlesMounted ? (
+          <div
+            style={{ display: active === 'bulmaca' ? 'contents' : 'none' }}
+            hidden={active !== 'bulmaca'}
+          >
+            <PuzzlePage isActive={active === 'bulmaca'} />
+          </div>
+        ) : null}
+        {active === 'bot' ||
+        active === 'analiz' ||
+        active === 'bulmaca' ? null : active === 'ayarlar' ? (
           <SettingsPage />
         ) : (
           <PlaceholderSection section={active} />
