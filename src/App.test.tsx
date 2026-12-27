@@ -43,7 +43,7 @@ describe('App shell', () => {
       'page',
     )
     expect(screen.getByRole('heading', { name: 'Öğren' })).toBeInTheDocument()
-    expect(screen.getByText('Tamamlanan: 0 / 15')).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 0 / 25')).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
   })
 

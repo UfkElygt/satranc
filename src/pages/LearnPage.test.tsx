@@ -57,12 +57,12 @@ describe('LearnPage', () => {
     vi.useRealTimers()
   })
 
-  it('renders 5 chapter headings, initial progress 0 / 15, Lesson 1 unlocked, Lesson 2 locked, and a read-only preview board', async () => {
+  it('renders 7 chapter headings, initial progress 0 / 25, first lesson of each chapter unlocked, and a read-only preview board', async () => {
     const user = userEvent.setup()
     const { container } = renderLearnPage()
 
     expect(screen.getByRole('heading', { name: 'Öğren' })).toBeInTheDocument()
-    expect(screen.getByText('Tamamlanan: 0 / 15')).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 0 / 25')).toBeInTheDocument()
 
     for (const chapter of LESSON_CHAPTERS) {
       expect(
@@ -76,9 +76,17 @@ describe('LearnPage', () => {
     const lesson2Btn = screen.getByRole('button', {
       name: /Geçerken alma \(En passant\)/,
     })
+    const italianBtn = screen.getByRole('button', {
+      name: /İtalyan Açılışı/,
+    })
+    const sicilianBtn = screen.getByRole('button', {
+      name: /Sicilya Savunması/,
+    })
     expect(lesson1Btn).toBeEnabled()
     expect(lesson2Btn).toBeDisabled()
     expect(lesson2Btn).toHaveTextContent('Kilitli')
+    expect(italianBtn).toBeEnabled()
+    expect(sicilianBtn).toBeEnabled()
 
     // Center board shows Lesson 1's introFen as a read-only preview (e1 king present, clicking e1 -> g1 does not move)
     expect(
@@ -164,7 +172,7 @@ describe('LearnPage', () => {
 
     expect(screen.getByText('Ders tamamlandı!')).toBeInTheDocument()
     expect(screen.getByText(lesson1.takeaway)).toBeInTheDocument()
-    expect(screen.getByText('Tamamlanan: 1 / 15')).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 1 / 25')).toBeInTheDocument()
 
     // Persisted to storage
     const saved = JSON.parse(storage.getItem(LEARN_STORAGE_KEY)!)
@@ -218,7 +226,7 @@ describe('LearnPage', () => {
     await user.click(screen.getByRole('button', { name: 'Vezir' }))
 
     expect(screen.getByText('Ders tamamlandı!')).toBeInTheDocument()
-    expect(screen.getByText('Tamamlanan: 3 / 15')).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 3 / 25')).toBeInTheDocument()
     const saved = JSON.parse(storage.getItem(LEARN_STORAGE_KEY)!)
     expect(saved.completedIds).toContain('ozel-terfi-pat')
   })
@@ -350,7 +358,7 @@ describe('LearnPage', () => {
     storage.setItem(
       LEARN_STORAGE_KEY,
       JSON.stringify({
-        completedIds: LESSONS.slice(0, 14).map((l) => l.id),
+        completedIds: LESSONS.slice(0, LESSONS.length - 1).map((l) => l.id),
       }),
     )
     const { container } = renderLearnPage({ storage })
@@ -374,7 +382,7 @@ describe('LearnPage', () => {
     await user.click(getSquare(container, 'e5'))
 
     expect(screen.getByText('Ders tamamlandı!')).toBeInTheDocument()
-    expect(screen.getByText('Tamamlanan: 15 / 15')).toBeInTheDocument()
+    expect(screen.getByText('Tamamlanan: 25 / 25')).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Sonraki ders' }),
     ).not.toBeInTheDocument()

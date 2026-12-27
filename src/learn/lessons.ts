@@ -26,6 +26,16 @@ export const LESSON_CHAPTERS: readonly LessonChapter[] = [
     subtitle: 'Merkez kontrolü, taş geliştirme ve tuzaklar',
   },
   {
+    id: 'acilis-beyaz',
+    title: 'Beyaz ile açılışlar',
+    subtitle: 'İtalyan, İspanyol, Vezir Gambiti, Londra ve İskoç',
+  },
+  {
+    id: 'acilis-siyah',
+    title: 'Siyah ile savunmalar',
+    subtitle: 'Sicilya, Fransız, Caro-Kann, Şah-Hint ve Slav',
+  },
+  {
     id: 'oyunsonu',
     title: 'Oyunsonu temelleri',
     subtitle: 'Opozisyon, geçer piyon ve karenin kuralı',
@@ -427,7 +437,462 @@ export const LESSONS: readonly Lesson[] = [
     takeaway: 'f7 (veya f2) karesine gelen erken vezir saldırılarını paniklemeden g6 ile kesip tempo kazan.',
   },
 
-  // ── 5. Oyunsonu temelleri ──────────────────────────────────────────────────
+  // ── 5. Beyaz ile açılışlar ─────────────────────────────────────────────────
+  {
+    id: 'acilis-italyan',
+    chapterId: 'acilis-beyaz',
+    title: 'İtalyan Açılışı',
+    summary: 'Hızlı taş gelişimi, f7 zayıflığına baskı ve güçlü merkez planı.',
+    explanation: [
+      'İtalyan Açılışı (1. e4 e5 2. Af3 Ac6 3. Fc4) satrançta hem yeni başlayanların hem de büyükustaların en sık tercih ettiği klasik açılışlardan biridir.',
+      'c4 karesine çıkan fil doğrudan Siyah\'ın başlangıçtaki en zayıf karesi olan f7\'ye bakar ve Beyaz\'a hemen kısa rok yapma imkânı verir.',
+      'Siyah 3... Fc5 ile yanıt verdiğinde 4. c3 hamlesi d4 merkez sürüşünü hazırlayarak sağlam ve aktif bir konum kurar.',
+    ],
+    introFen:
+      'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+    introArrows: [
+      { from: 'c4', to: 'f7', color: ARROW_RED },
+      { from: 'c2', to: 'c3', color: ARROW_GREEN },
+      { from: 'd2', to: 'd4', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    playerColor: 'w',
+    prompt: 'İtalyan Açılışı\'nın ana hamlelerini sırayla oyna (1. e4, 2. Af3, 3. Fc4, 4. c3).',
+    steps: [
+      {
+        acceptedMoves: ['e2e4'],
+        reply: 'e7e5',
+        wrongHint: 'İlk hamlede e2 piyonunu iki kare sürerek merkezi aç (e4).',
+        successNote: '1. e4 — Merkez kontrolü ve fil-vezir yolları açıldı.',
+      },
+      {
+        acceptedMoves: ['g1f3'],
+        reply: 'b8c6',
+        wrongHint: 'Şah kanadı atını f3 karesine geliştirip e5 piyonuna saldır (Af3).',
+        successNote: '2. Af3 — Gelişimle birlikte e5 piyonuna tehdit!',
+      },
+      {
+        acceptedMoves: ['f1c4'],
+        reply: 'f8c5',
+        wrongHint: 'f1 filini c4 karesine çıkararak İtalyan Açılışı\'nı kur (Fc4).',
+        successNote: '3. Fc4 — İtalyan fili f7 karesine nişan aldı.',
+      },
+      {
+        acceptedMoves: ['c2c3'],
+        wrongHint: 'Şimdi d4 sürüşünü hazırlamak için c2 piyonunu c3\'e sür.',
+        successNote: '4. c3 — Mükemmel! Artık d4 ile merkezi ele geçirmeye hazırsın.',
+      },
+    ],
+    takeaway: 'İtalyan Açılışı hızlı gelişim, f7 baskısı ve c3-d4 merkez planıyla çok net bir oyun ortası sunar.',
+  },
+  {
+    id: 'acilis-ispanyol',
+    chapterId: 'acilis-beyaz',
+    title: 'İspanyol Açılışı (Ruy Lopez)',
+    summary: 'e5 piyonunu koruyan c6 atına baskı kurarak uzun vadeli üstünlük ara.',
+    explanation: [
+      'İspanyol Açılışı (1. e4 e5 2. Af3 Ac6 3. Fb5) yüzlerce yıldır dünya şampiyonlarının en güvenilir silahıdır.',
+      '3. Fb5 hamlesi, Siyah\'ın e5 piyonunu savunan c6 atına baskı yapar. Siyah 3... a6 ile fili sorguladığında 4. Fa4 ile geriye çekilip çaprazdaki baskıyı sürdürmek ana plandır.',
+      'Bu açılışta Beyaz hemen taş kazanmaya çalışmaz; bunun yerine kısa rok, Te1 ve c3-d4 ile Siyah\'ı merkezde sıkıştırır.',
+    ],
+    introFen:
+      'r1bqkbnr/1ppp1ppp/p1n5/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 1 4',
+    introArrows: [
+      { from: 'a4', to: 'c6', color: ARROW_GREEN },
+      { from: 'f3', to: 'e5', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    playerColor: 'w',
+    prompt: 'İspanyol Açılışı\'nı kur ve Siyah\'ın a6 hamlesine doğru karşılığı ver.',
+    steps: [
+      {
+        acceptedMoves: ['e2e4'],
+        reply: 'e7e5',
+        wrongHint: '1. e4 ile merkez piyonunu sürerek başla.',
+        successNote: '1. e4 — Açık oyuna giriş yapıldı.',
+      },
+      {
+        acceptedMoves: ['g1f3'],
+        reply: 'b8c6',
+        wrongHint: 'g1 atını f3 karesine geliştirerek e5 piyonuna saldır.',
+        successNote: '2. Af3 — Siyah Ac6 ile e5\'i korudu.',
+      },
+      {
+        acceptedMoves: ['f1b5'],
+        reply: 'a7a6',
+        wrongHint: 'f1 filini b5 karesine çıkararak c6 atına baskı kur (Fb5).',
+        successNote: '3. Fb5 — İspanyol Açılışı! Siyah fili a6 ile kovalıyor.',
+      },
+      {
+        acceptedMoves: ['b5a4'],
+        wrongHint: 'Fili c6 ile değişmek yerine a4 karesine çekerek çapraz baskıyı koru.',
+        successNote: '4. Fa4 — Harika! a4-e8 çaprazındaki baskı devam ediyor.',
+      },
+    ],
+    takeaway: 'İspanyol Açılışı\'nda Fb5 ve Fa4 hamleleri c6 atı üzerinden Siyah\'ın merkezini sürekli baskı altında tutar.',
+  },
+  {
+    id: 'acilis-vezir-gambiti',
+    chapterId: 'acilis-beyaz',
+    title: 'Vezir Gambiti',
+    summary: 'c4 yan piyonunu sunarak Siyah\'ın d5 merkez piyonunu saptır.',
+    explanation: [
+      'Vezir Gambiti (1. d4 d5 2. c4) gerçek bir fedadan çok stratejik bir piyon teklifidir: Siyah 2... dxc4 alırsa Beyaz e4 veya e3 ile merkezi ele geçirir ve c4 piyonunu kolayca geri kazanır.',
+      'Siyah genellikle 2... e6 (Kabul Edilmeyen Vezir Gambiti) oynayarak d5 piyonunu merkezde tutar.',
+      'Bunun üzerine 3. Ac3 hem d5 karesine baskıyı artırır hem de e4 merkez karesini destekler.',
+    ],
+    introFen:
+      'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3',
+    introArrows: [
+      { from: 'c4', to: 'd5', color: ARROW_GREEN },
+      { from: 'c3', to: 'd5', color: ARROW_AMBER },
+      { from: 'c3', to: 'e4', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    playerColor: 'w',
+    prompt: 'Vezir Gambiti hamlelerini oyna (1. d4, 2. c4, 3. Ac3).',
+    steps: [
+      {
+        acceptedMoves: ['d2d4'],
+        reply: 'd7d5',
+        wrongHint: 'İlk hamlede d2 piyonunu d4 karesine sür.',
+        successNote: '1. d4 — Merkezde sağlam bir başlangıç.',
+      },
+      {
+        acceptedMoves: ['c2c4'],
+        reply: 'e7e6',
+        wrongHint: 'c2 piyonunu c4\'e sürerek d5 piyonuna meydan oku.',
+        successNote: '2. c4 — Vezir Gambiti! Siyah e6 ile d5\'i destekledi.',
+      },
+      {
+        acceptedMoves: ['b1c3'],
+        wrongHint: 'b1 atını c3 karesine geliştirerek d5 baskısını artır.',
+        successNote: '3. Ac3 — d5 ve e4 kareleri kontrol altında!',
+      },
+    ],
+    takeaway: 'Vezir Gambiti\'nde c4 piyonu Siyah\'ın merkezini dağıtır; Ac3 ise d5 baskısını pekiştirir.',
+  },
+  {
+    id: 'acilis-londra',
+    chapterId: 'acilis-beyaz',
+    title: 'Londra Sistemi',
+    summary: 'Koyu renkli fili piyon zincirinin dışına çıkararak kaya gibi sağlam bir yapı kur.',
+    explanation: [
+      'Londra Sistemi (1. d4, 2. Ff4, 3. e3, 4. Af3) Siyah ne oynarsa oynasın neredeyse her oyunda uygulayabileceğin çok pratik bir sistemdir.',
+      'En önemli inceliği sıradır: e3 oynamadan önce c1 filini mutlaka f4 karesine çıkar! Böylece filin kendi piyon zincirinin arkasında hapsolmaz.',
+      'Ardından e3, Af3, c3 ve Fd3 ile hem çok sağlam bir piyon piramidi kurar hem de e5 karesini sıkıca kontrol edersin.',
+    ],
+    introFen:
+      'rnbqkb1r/ppp2ppp/4pn2/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R b KQkq - 1 4',
+    introArrows: [
+      { from: 'c1', to: 'f4', color: ARROW_GREEN },
+      { from: 'f4', to: 'e5', color: ARROW_AMBER },
+      { from: 'f3', to: 'e5', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    playerColor: 'w',
+    prompt: 'Londra Sistemi\'ni doğru hamle sırasıyla kur (1. d4, 2. Ff4, 3. e3, 4. Af3).',
+    steps: [
+      {
+        acceptedMoves: ['d2d4'],
+        reply: 'd7d5',
+        wrongHint: '1. d4 ile oyuna başla.',
+        successNote: '1. d4 — Merkezde yerini aldın.',
+      },
+      {
+        acceptedMoves: ['c1f4'],
+        reply: 'g8f6',
+        wrongHint: 'e3 sürmeden önce c1 filini f4 karesine çıkar (Ff4).',
+        successNote: '2. Ff4 — Fil piyon zincirinin dışında, aktif konumda!',
+      },
+      {
+        acceptedMoves: ['e2e3'],
+        reply: 'e7e6',
+        wrongHint: 'Şimdi e2 piyonunu e3\'e sürerek d4\'ü sağlamlaştır ve f1 filinin yolunu aç.',
+        successNote: '3. e3 — Sağlam merkez yapısı şekilleniyor.',
+      },
+      {
+        acceptedMoves: ['g1f3'],
+        wrongHint: 'g1 atını f3 karesine geliştirerek e5 kontrolünü tamamla.',
+        successNote: '4. Af3 — Londra Sistemi kuruldu! Sıradaki plan c3, Fd3 ve kısa rok.',
+      },
+    ],
+    takeaway: 'Londra Sistemi\'nde önce Ff4 sonra e3 oynayarak filini içeride bırakmadan kaya gibi sağlam bir düzen kurarsın.',
+  },
+  {
+    id: 'acilis-iskoc',
+    chapterId: 'acilis-beyaz',
+    title: 'İskoç Açılışı',
+    summary: '3. d4 ile merkezi hemen aç, aktif taş oyunu ve kolay gelişim kazan.',
+    explanation: [
+      'İskoç Açılışı (1. e4 e5 2. Af3 Ac6 3. d4) 3. hamlede doğrudan merkezi patlatarak Siyah\'ı e5 karesini bırakmaya zorlar.',
+      'Siyah 3... exd4 aldığında Beyaz 4. Axd4 ile piyonu geri alır ve merkezde çok güçlü bir at ile açık hatlar elde eder.',
+      'Uzun teori ezberlemeden açık ve dinamik konumlar oynamak isteyenler için harika bir tercihtir.',
+    ],
+    introFen:
+      'r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4',
+    introArrows: [
+      { from: 'd4', to: 'c6', color: ARROW_AMBER },
+      { from: 'c1', to: 'e3', color: ARROW_GREEN },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    playerColor: 'w',
+    prompt: 'İskoç Açılışı\'nı oyna ve merkezi aç (1. e4, 2. Af3, 3. d4, 4. Axd4).',
+    steps: [
+      {
+        acceptedMoves: ['e2e4'],
+        reply: 'e7e5',
+        wrongHint: '1. e4 ile başla.',
+        successNote: '1. e4 — Merkezde ilk adım.',
+      },
+      {
+        acceptedMoves: ['g1f3'],
+        reply: 'b8c6',
+        wrongHint: '2. Af3 ile geliş ve e5\'e saldır.',
+        successNote: '2. Af3 — Siyah Ac6 ile e5\'i savundu.',
+      },
+      {
+        acceptedMoves: ['d2d4'],
+        reply: 'e5d4',
+        wrongHint: 'd2 piyonunu iki kare sürerek (3. d4) merkezi doğrudan aç!',
+        successNote: '3. d4 — İskoç Açılışı! Siyah d4 piyonunu aldı.',
+      },
+      {
+        acceptedMoves: ['f3d4'],
+        wrongHint: 'f3 atınla d4 piyonunu geri al (Axd4).',
+        successNote: '4. Axd4 — Merkezde baskın bir at ve serbest fil çaprazları kazandın!',
+      },
+    ],
+    takeaway: 'İskoç Açılışı 3. d4 ile merkezi erken açar; taşlarına hızlı gelişim ve serbest hatlar sağlar.',
+  },
+
+  // ── 6. Siyah ile savunmalar ────────────────────────────────────────────────
+  {
+    id: 'savunma-sicilya',
+    chapterId: 'acilis-siyah',
+    title: 'Sicilya Savunması',
+    summary: '1. e4\'e karşı 1... c5 ile asimetrik konum kur ve kazanmak için karşı oyun yarat.',
+    explanation: [
+      'Sicilya Savunması (1. e4 c5) 1. e4\'e karşı en popüler ve en savaşçı savunmadır. Siyah simetriyi bozarak d4 karesini c piyonuyla kontrol eder.',
+      'Beyaz 2. Af3 ve 3. d4 ile merkezi açtığında Siyah 3... cxd4 oynayarak kenar piyonunu Beyaz\'ın merkez piyonuyla takas eder ve c dikeyini kalesi için açar.',
+      'Ardından 4... Af6 hamlesi hemen Beyaz\'ın e4 piyonuna saldırarak inisiyatifi ele geçirir.',
+    ],
+    introFen:
+      'rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5',
+    introArrows: [
+      { from: 'f6', to: 'e4', color: ARROW_GREEN },
+      { from: 'c8', to: 'c1', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playerColor: 'b',
+    prompt: 'Beyaz 1. e4 oynadı. Sicilya Savunması\'nın ana hamlelerini Siyah ile oyna.',
+    steps: [
+      {
+        acceptedMoves: ['c7c5'],
+        reply: 'g1f3',
+        wrongHint: 'c7 piyonunu iki kare sürerek (1... c5) d4 karesini kontrol et.',
+        successNote: '1... c5 — Sicilya Savunması başladı!',
+      },
+      {
+        acceptedMoves: ['d7d6'],
+        reply: 'd2d4',
+        wrongHint: 'e5 karesini kontrol etmek ve c8 filini açmak için d7 piyonunu d6\'ya sür.',
+        successNote: '2... d6 — Sağlam hazırlık. Beyaz 3. d4 ile merkezi açıyor.',
+      },
+      {
+        acceptedMoves: ['c5d4'],
+        reply: 'f3d4',
+        wrongHint: 'c5 piyonunla d4 merkez piyonunu al (cxd4).',
+        successNote: '3... cxd4 — Yarı açık c dikeyi ve merkezde piyon üstünlüğü sende!',
+      },
+      {
+        acceptedMoves: ['g8f6'],
+        wrongHint: 'g8 atını f6\'ya geliştirerek e4 piyonuna saldır (Af6).',
+        successNote: '4... Af6 — Harika! Hem geliştin hem de e4 piyonunu tehdit ettin.',
+      },
+    ],
+    takeaway: 'Sicilya Savunması c5 piyonuyla Beyaz\'ın d4 piyonunu değişir, c dikeyini açar ve aktif karşı oyun üretir.',
+  },
+  {
+    id: 'savunma-fransiz',
+    chapterId: 'acilis-siyah',
+    title: 'Fransız Savunması',
+    summary: '1... e6 ile d5 merkez karşı saldırısını hazırlayarak sağlam bir yapı kur.',
+    explanation: [
+      'Fransız Savunması (1. e4 e6 2. d4 d5) sağlam yapısıyla bilinir: Siyah ilk hamlede e6 oynayarak hemen ikinci hamlede d5 ile Beyaz\'ın merkezine yüklenir.',
+      'Beyaz 3. Ac3 ile e4 piyonunu koruduğunda Siyah 3... Af6 ile e4 üzerindeki baskıyı ikiye katlar.',
+      'Oyun ortasında Siyah\'ın temel planı c5 sürüşüyle Beyaz\'ın d4 merkezini yıkmaktır.',
+    ],
+    introFen:
+      'rnbqkb1r/ppp2ppp/4pn2/3p4/3PP3/2N5/PPP2PPP/R1BQKBNR w KQkq - 2 4',
+    introArrows: [
+      { from: 'd5', to: 'e4', color: ARROW_GREEN },
+      { from: 'f6', to: 'e4', color: ARROW_GREEN },
+      { from: 'c7', to: 'c5', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playerColor: 'b',
+    prompt: 'Beyaz 1. e4 oynadı. Fransız Savunması hamlelerini oyna (e6, d5, Af6).',
+    steps: [
+      {
+        acceptedMoves: ['e7e6'],
+        reply: 'd2d4',
+        wrongHint: 'd5 hamlesini desteklemek için önce e7 piyonunu e6\'ya sür.',
+        successNote: '1... e6 — Fransız Savunması! Şimdi merkezde karşı saldırı zamanı.',
+      },
+      {
+        acceptedMoves: ['d7d5'],
+        reply: 'b1c3',
+        wrongHint: 'd7 piyonunu d5\'e sürerek e4 piyonuna saldır.',
+        successNote: '2... d5 — e4 piyonu baskı altında.',
+      },
+      {
+        acceptedMoves: ['g8f6'],
+        wrongHint: 'g8 atını f6 karesine geliştirip e4 piyonuna baskıyı artır.',
+        successNote: '3... Af6 — Süper! Hem taş geliştirdin hem de Beyaz\'ı e4 hakkında karar vermeye zorladın.',
+      },
+    ],
+    takeaway: 'Fransız Savunması e6-d5 düzeniyle Beyaz\'ın merkezine anında karşı saldırı başlatır.',
+  },
+  {
+    id: 'savunma-caro-kann',
+    chapterId: 'acilis-siyah',
+    title: 'Caro-Kann Savunması',
+    summary: 'c8 filinin önünü kapatmadan d5 sürüşünü hazırla ve çok sağlam bir yapı kur.',
+    explanation: [
+      'Caro-Kann Savunması (1. e4 c6 2. d4 d5) Fransız Savunması\'nın yakın akrabasıdır ama büyük bir avantajı vardır: e7 piyonu yerinden kıpırdamadığı için c8 fili oyuna özgürce çıkabilir.',
+      'Beyaz 3. Ac3 oynadığında Siyah 3... dxe4 ile merkezi sadeleştirir ve ardından Ff5 veya Af6 ile sorunsuz biçimde gelişir.',
+      'Hata yapması zor, piyon yapısı çok düzgün ve oyunsonuna geçişte son derece güvenilir bir savunmadır.',
+    ],
+    introFen:
+      'rnbqkbnr/pp2pppp/2p5/8/3Pp3/2N5/PPP2PPP/R1BQKBNR w KQkq - 0 4',
+    introArrows: [
+      { from: 'c8', to: 'f5', color: ARROW_GREEN },
+      { from: 'g8', to: 'f6', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+    playerColor: 'b',
+    prompt: 'Beyaz 1. e4 oynadı. Caro-Kann Savunması\'nı oyna (c6, d5, dxe4).',
+    steps: [
+      {
+        acceptedMoves: ['c7c6'],
+        reply: 'd2d4',
+        wrongHint: 'c8 filini kapatmadan d5\'i hazırlamak için c7 piyonunu c6\'ya sür.',
+        successNote: '1... c6 — Caro-Kann Savunması! c8 filinin yolu açık.',
+      },
+      {
+        acceptedMoves: ['d7d5'],
+        reply: 'b1c3',
+        wrongHint: 'Şimdi d7 piyonunu d5\'e sürerek e4 piyonuna saldır.',
+        successNote: '2... d5 — Merkez mücadelesi başladı.',
+      },
+      {
+        acceptedMoves: ['d5e4'],
+        wrongHint: 'd5 piyonunla e4 piyonunu alarak merkezi sadeleştir (dxe4).',
+        successNote: '3... dxe4 — Harika! Sonraki hamlelerde Ff5 ve Af6 ile çok rahat gelişeceksin.',
+      },
+    ],
+    takeaway: 'Caro-Kann Savunması (c6-d5) hem sağlam piyon yapısı verir hem de c8 filini oyunda aktif tutar.',
+  },
+  {
+    id: 'savunma-sah-hint',
+    chapterId: 'acilis-siyah',
+    title: 'Şah-Hint Savunması',
+    summary: 'Fili g7 uzun çaprazına yerleştirip önce şahını güvene al, sonra e5 veya c5 ile merkeze vur.',
+    explanation: [
+      'Şah-Hint Savunması (1. d4 Af6 2. c4 g6 3. Ac3 Fg7 4. e4 d6) hipermodern satrancın en ünlü temsilcisidir: Siyah ilk hamlelerde Beyaz\'ın piyonlarla merkez kurmasına izin verir, sonra uzaktan bu merkeze saldırır.',
+      'g6 ve Fg7 (fianchetto) hamleleri hem şah kanadında sağlam bir kale kurar hem de g7 filine tahtanın en uzun çaprazını (h8-a1) verir.',
+      'd6 hamlesi Beyaz\'ın e5 sürüşünü durdurur; ardından kısa rok ve e5 (veya c5) ile güçlü bir karşı saldırı başlar.',
+    ],
+    introFen:
+      'rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N5/PP3PPP/R1BQKBNR w KQkq - 0 5',
+    introArrows: [
+      { from: 'g7', to: 'd4', color: ARROW_GREEN },
+      { from: 'e8', to: 'g8', color: ARROW_AMBER },
+      { from: 'e7', to: 'e5', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1',
+    playerColor: 'b',
+    prompt: 'Beyaz 1. d4 oynadı. Şah-Hint Savunması düzenini kur (Af6, g6, Fg7, d6).',
+    steps: [
+      {
+        acceptedMoves: ['g8f6'],
+        reply: 'c2c4',
+        wrongHint: 'İlk hamlede g8 atını f6 karesine geliştirerek e4 karesini kontrol et.',
+        successNote: '1... Af6 — Esnek gelişim!',
+      },
+      {
+        acceptedMoves: ['g7g6'],
+        reply: 'b1c3',
+        wrongHint: 'f8 filini uzun çapraza çıkarmak için g7 piyonunu g6\'ya sür.',
+        successNote: '2... g6 — Fianchetto hazırlığı tamam.',
+      },
+      {
+        acceptedMoves: ['f8g7'],
+        reply: 'e2e4',
+        wrongHint: 'f8 filini g7 karesine yerleştirerek uzun çaprazı ele geçir.',
+        successNote: '3... Fg7 — Şah-Hint fili tahtayı baştan başa kesiyor!',
+      },
+      {
+        acceptedMoves: ['d7d6'],
+        wrongHint: 'Beyaz\'ın e5 sürüşünü engellemek ve e5 karşı hamlesini hazırlamak için d6 oyna.',
+        successNote: '4... d6 — Mükemmel! Şimdi kısa rok yapıp e5 veya c5 ile merkeze vurabilirsin.',
+      },
+    ],
+    takeaway: 'Şah-Hint Savunması g7 fili, erken kısa rok ve ardından e5/c5 merkez karşı saldırısı üzerine kurulur.',
+  },
+  {
+    id: 'savunma-slav',
+    chapterId: 'acilis-siyah',
+    title: 'Slav Savunması',
+    summary: 'Vezir Gambiti\'ne karşı d5 piyonunu c6 ile koruyup c8 filini özgür bırak.',
+    explanation: [
+      'Beyaz 1. d4 d5 2. c4 oynadığında Siyah 2... e6 yerine 2... c6 (Slav Savunması) oynarsa c8 filinin yolu kapanmaz!',
+      'c6 piyonu d5 karesini sağlam biçimde destekler; Beyaz cxd5 alsa bile Siyah cxd5 ile simetrik ve güvenli bir yapı korur.',
+      'Ardından 3... Af6 hamlesi merkezdeki e4 karesini kontrol ederek c8 filini f5 veya g4 karesinden oyuna sokmaya hazırlanır.',
+    ],
+    introFen:
+      'rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R w KQkq - 2 4',
+    introArrows: [
+      { from: 'c6', to: 'd5', color: ARROW_GREEN },
+      { from: 'c8', to: 'f5', color: ARROW_AMBER },
+    ],
+    exerciseFen:
+      'rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1',
+    playerColor: 'b',
+    prompt: 'Beyaz 1. d4 oynadı. Slav Savunması ile sağlamca karşılık ver (d5, c6, Af6).',
+    steps: [
+      {
+        acceptedMoves: ['d7d5'],
+        reply: 'c2c4',
+        wrongHint: '1... d5 ile merkezde eşit hak iddia et.',
+        successNote: '1... d5 — Beyaz Vezir Gambiti (2. c4) oynadı.',
+      },
+      {
+        acceptedMoves: ['c7c6'],
+        reply: 'g1f3',
+        wrongHint: 'c8 filini kapatmadan d5 piyonunu korumak için c7 piyonunu c6\'ya sür.',
+        successNote: '2... c6 — Slav Savunması! d5 sağlam, c8 fili özgür.',
+      },
+      {
+        acceptedMoves: ['g8f6'],
+        wrongHint: 'g8 atını f6 karesine geliştirerek e4 ve d5 karelerini güçlendir.',
+        successNote: '3... Af6 — Harika! Artık Ff5 veya dxc4 planlarıyla rahatça oynayabilirsin.',
+      },
+    ],
+    takeaway: 'Slav Savunması (d5-c6-Af6) Vezir Gambiti\'ne karşı c8 filini içeride bırakmayan kaya gibi bir savunmadır.',
+  },
+
+  // ── 7. Oyunsonu temelleri ──────────────────────────────────────────────────
   {
     id: 'oyunsonu-opozisyon',
     chapterId: 'oyunsonu',
@@ -531,9 +996,11 @@ const LESSON_INDEX_BY_ID = new Map<string, number>(
 )
 
 /**
- * Returns whether a lesson is unlocked under sequential progression:
- * lesson 0 is always unlocked; lesson i > 0 unlocks once lesson i-1 is completed
- * (or if lesson i itself is already completed).
+ * Returns whether a lesson is unlocked:
+ * - The first lesson of every chapter is unlocked from the start (so learners can
+ *   jump straight into Openings, Defenses, Tactics, etc.).
+ * - Subsequent lessons within a chapter unlock once the previous lesson in that
+ *   same chapter is completed (or if the lesson itself is already completed).
  */
 export function isLessonUnlocked(
   lessonId: string,
@@ -541,9 +1008,13 @@ export function isLessonUnlocked(
 ): boolean {
   const idx = LESSON_INDEX_BY_ID.get(lessonId)
   if (idx === undefined) return false
-  if (idx === 0) return true
   if (completedIds.includes(lessonId)) return true
-  return completedIds.includes(LESSONS[idx - 1].id)
+  const lesson = LESSONS[idx]
+  const prev = idx > 0 ? LESSONS[idx - 1] : undefined
+  if (!prev || prev.chapterId !== lesson.chapterId) {
+    return true
+  }
+  return completedIds.includes(prev.id)
 }
 
 /**

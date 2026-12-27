@@ -909,4 +909,56 @@ describe('AnalysisPage', () => {
     await user.click(screen.getByRole('button', { name: 'Son' }))
     expect(playSpy).toHaveBeenLastCalledWith('gameEnd', true)
   })
+
+  it('lets the user make interactive variation moves during analysis, evaluates live, and returns to main line', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    // Add live evaluation for variation 1. f3 d5 (from ply 1 fenAfter)
+    const afterF3 = new Chess()
+    afterF3.move('f3')
+    afterF3.move('d5')
+    evals.set(afterF3.fen(), {
+      score: { type: 'cp', value: -120 },
+      bestMove: { from: 'd2', to: 'd4' },
+    })
+
+    const fake = createMapEngine(evals)
+    const { container } = renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+
+    // Currently at ply 1 (after 1. f3, Black to move). Play alternative 1... d5 on the board!
+    const d7 = container.querySelector<HTMLElement>('[data-square="d7"]')!
+    const d5 = container.querySelector<HTMLElement>('[data-square="d5"]')!
+    await user.click(d7)
+    await user.click(d5)
+
+    // Variation banner appears with SAN 'd5', live EvalBar updates to -1.2 (-120cp), and green bestMove arrow d2->d4 appears
+    const varBanner = screen.getByRole('region', { name: 'Deneme varyantı' })
+    expect(within(varBanner).getByText('d5')).toBeInTheDocument()
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
+    await waitFor(() => {
+      expect(evalBar).toHaveTextContent('-1.2')
+    })
+    expect(
+      container
+        .querySelector('#analysis-board-board > svg marker')
+        ?.getAttribute('id'),
+    ).toContain('d2-d4')
+
+    // Click 'Ana oyuna dön' to return to ply 1 (1. f3)
+    await user.click(
+      within(varBanner).getByRole('button', { name: 'Ana oyuna dön' }),
+    )
+    expect(
+      screen.queryByRole('region', { name: 'Deneme varyantı' }),
+    ).not.toBeInTheDocument()
+    expect(evalBar).toHaveTextContent('-0.6')
+    expect(screen.getByTestId('square-badge')).toBeInTheDocument()
+  })
 })

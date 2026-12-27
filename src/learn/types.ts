@@ -3,6 +3,8 @@ export type LessonChapterId =
   | 'matlar'
   | 'taktik'
   | 'acilis'
+  | 'acilis-beyaz'
+  | 'acilis-siyah'
   | 'oyunsonu'
 
 export type LessonChapter = {

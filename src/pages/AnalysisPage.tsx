@@ -1,4 +1,4 @@
-import { DEFAULT_POSITION } from 'chess.js'
+import { Chess, DEFAULT_POSITION } from 'chess.js'
 import {
   useCallback,
   useEffect,
@@ -24,7 +24,12 @@ import {
   moveLabelBadge,
   type MoveLabel,
 } from '../analysis/classify'
-import { Board, type BoardArrow, type SquareBadge } from '../components/Board'
+import {
+  Board,
+  type BoardArrow,
+  type BoardMove,
+  type SquareBadge,
+} from '../components/Board'
 import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
@@ -58,8 +63,26 @@ type RunState = {
   analysis: GameAnalysis | null
 }
 
+type VariationMove = {
+  san: string
+  from: string
+  to: string
+  fenAfter: string
+}
+
+type VariationState = {
+  jobId: number
+  baseFen: string
+  baseScore: EvalScore
+  moves: VariationMove[]
+  score: EvalScore
+  bestMove: EngineMove | null
+  evaluating: boolean
+}
+
 const ZERO_SCORE: EvalScore = { type: 'cp', value: 0 }
 const BEST_MOVE_ARROW_COLOR = '#5c9a42'
+const VARIATION_EVAL_DEPTH = 12
 
 function labelBadgeModifier(label: MoveLabel): string {
   return `move-badge--${moveLabelBadge(label).tone}`
@@ -73,12 +96,14 @@ function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
   )
 }
 
-function canMoveNever(): boolean {
-  return false
-}
-
-function onMoveNever(): boolean {
-  return false
+function terminalScoreForChess(chess: Chess): EvalScore | null {
+  if (chess.isCheckmate()) {
+    return { type: 'checkmate', winner: chess.turn() === 'w' ? 'b' : 'w' }
+  }
+  if (chess.isGameOver()) {
+    return ZERO_SCORE
+  }
+  return null
 }
 
 export function AnalysisPage({
@@ -146,10 +171,42 @@ export function AnalysisPage({
   } | null>(null)
   const [pgnText, setPgnText] = useState('')
   const [pgnError, setPgnError] = useState<string | null>(null)
+  const [variation, setVariation] = useState<VariationState | null>(null)
+  const variationRef = useRef<VariationState | null>(null)
+  const variationReqIdRef = useRef<number>(0)
+  const variationEvaluatingRef = useRef<boolean>(false)
+  const mountedRef = useRef<boolean>(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      variationReqIdRef.current += 1
+      if (variationEvaluatingRef.current) {
+        variationEvaluatingRef.current = false
+        activeEngine.cancel()
+      }
+    }
+  }, [activeEngine])
+
+  useEffect(() => {
+    variationRef.current = variation
+  }, [variation])
+
+  const clearVariation = useCallback(() => {
+    variationReqIdRef.current += 1
+    if (variationEvaluatingRef.current) {
+      variationEvaluatingRef.current = false
+      activeEngine.cancel()
+    }
+    variationRef.current = null
+    setVariation(null)
+  }, [activeEngine])
 
   if (incomingGameId !== seenGameId) {
     setSeenGameId(incomingGameId)
     setShowBeforeState(null)
+    setVariation(null)
     if (game && game.sans.length > 0) {
       setPgnError(null)
       setJob((prev) => ({
@@ -249,6 +306,7 @@ export function AnalysisPage({
   const selectPly = useCallback(
     (ply: number) => {
       if (!job) return
+      clearVariation()
       const prevPly = effectivePlyRef.current
       effectivePlyRef.current = ply
       setShowBeforeState(null)
@@ -270,14 +328,95 @@ export function AnalysisPage({
         }
       }
     },
-    [currentAnalysis, job, settings.soundEnabled],
+    [clearVariation, currentAnalysis, job, settings.soundEnabled],
   )
 
-  useEffect(() => {
-    if (!isActive || !currentAnalysis || !job) {
+  const evaluateVariationFen = useCallback(
+    (fen: string, expectedJobId: number) => {
+      const chess = new Chess(fen)
+      const terminal = terminalScoreForChess(chess)
+      if (terminal) {
+        variationReqIdRef.current += 1
+        variationEvaluatingRef.current = false
+        setVariation((prev) =>
+          prev && prev.jobId === expectedJobId
+            ? { ...prev, score: terminal, bestMove: null, evaluating: false }
+            : prev,
+        )
+        return
+      }
+
+      const reqId = ++variationReqIdRef.current
+      if (variationEvaluatingRef.current) {
+        activeEngine.cancel()
+      }
+      variationEvaluatingRef.current = true
+      setVariation((prev) =>
+        prev && prev.jobId === expectedJobId
+          ? { ...prev, evaluating: true }
+          : prev,
+      )
+
+      void activeEngine
+        .evaluate(fen, { depth: VARIATION_EVAL_DEPTH })
+        .then((result) => {
+          if (!mountedRef.current || reqId !== variationReqIdRef.current) {
+            return
+          }
+          variationEvaluatingRef.current = false
+          setVariation((prev) =>
+            prev && prev.jobId === expectedJobId
+              ? {
+                  ...prev,
+                  score: result ? result.score : prev.score,
+                  bestMove: result ? result.bestMove : null,
+                  evaluating: false,
+                }
+              : prev,
+          )
+        })
+        .catch(() => {
+          if (!mountedRef.current || reqId !== variationReqIdRef.current) {
+            return
+          }
+          variationEvaluatingRef.current = false
+          setVariation((prev) =>
+            prev && prev.jobId === expectedJobId
+              ? { ...prev, bestMove: null, evaluating: false }
+              : prev,
+          )
+        })
+    },
+    [activeEngine],
+  )
+
+  const handleUndoVariation = useCallback(() => {
+    const cur = variationRef.current
+    if (!cur || cur.moves.length === 0) {
       return
     }
-    const totalPlies = currentAnalysis.plies.length
+    if (cur.moves.length === 1) {
+      clearVariation()
+      return
+    }
+    const nextMoves = cur.moves.slice(0, -1)
+    const topMove = nextMoves[nextMoves.length - 1]
+    const nextVar: VariationState = {
+      ...cur,
+      moves: nextMoves,
+      bestMove: null,
+      evaluating: true,
+    }
+    variationRef.current = nextVar
+    setVariation(nextVar)
+    evaluateVariationFen(topMove.fenAfter, cur.jobId)
+  }, [clearVariation, evaluateVariationFen])
+
+  useEffect(() => {
+    if (!isActive) {
+      return
+    }
+    const totalPlies = currentAnalysis ? currentAnalysis.plies.length : 0
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) {
@@ -294,11 +433,22 @@ export function AnalysisPage({
         return
       }
       if (event.key === 'ArrowLeft') {
-        event.preventDefault()
-        selectPly(Math.max(0, effectivePlyRef.current - 1))
+        if (variationRef.current && variationRef.current.moves.length > 0) {
+          event.preventDefault()
+          handleUndoVariation()
+        } else if (currentAnalysis && job) {
+          event.preventDefault()
+          selectPly(Math.max(0, effectivePlyRef.current - 1))
+        }
       } else if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        selectPly(Math.min(totalPlies, effectivePlyRef.current + 1))
+        if (
+          currentAnalysis &&
+          job &&
+          (!variationRef.current || variationRef.current.moves.length === 0)
+        ) {
+          event.preventDefault()
+          selectPly(Math.min(totalPlies, effectivePlyRef.current + 1))
+        }
       }
     }
 
@@ -306,7 +456,7 @@ export function AnalysisPage({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [currentAnalysis, isActive, job, selectPly])
+  }, [currentAnalysis, handleUndoVariation, isActive, job, selectPly])
 
   const selectedAnalyzedPly: AnalyzedPly | null =
     currentAnalysis && effectivePly >= 1
@@ -338,33 +488,50 @@ export function AnalysisPage({
     )
   }, [effectivePly, job])
 
-  const currentFen = selectedAnalyzedPly
+  const activeJobId = job?.jobId ?? 0
+  const activeVariation =
+    variation && variation.jobId === activeJobId && variation.moves.length > 0
+      ? variation
+      : null
+  const inVariation = activeVariation !== null
+
+  const mainFen = selectedAnalyzedPly
     ? showBefore
       ? selectedAnalyzedPly.fenBefore
       : selectedAnalyzedPly.fenAfter
     : (currentAnalysis?.startFen ?? DEFAULT_POSITION)
 
-  const currentScore = selectedAnalyzedPly
+  const mainScore = selectedAnalyzedPly
     ? showBefore
       ? selectedAnalyzedPly.scoreBefore
       : selectedAnalyzedPly.scoreAfter
     : (currentAnalysis?.startScore ?? ZERO_SCORE)
 
-  const currentLastMove = useMemo(
-    () =>
-      selectedAnalyzedPly && !showBefore
-        ? {
-            from: selectedAnalyzedPly.played.from,
-            to: selectedAnalyzedPly.played.to,
-          }
-        : null,
-    [selectedAnalyzedPly, showBefore],
-  )
+  const currentFen = activeVariation
+    ? activeVariation.moves[activeVariation.moves.length - 1].fenAfter
+    : mainFen
+
+  const currentScore = activeVariation ? activeVariation.score : mainScore
+
+  const currentLastMove = useMemo(() => {
+    if (activeVariation) {
+      const lastVar = activeVariation.moves[activeVariation.moves.length - 1]
+      return { from: lastVar.from, to: lastVar.to }
+    }
+    return selectedAnalyzedPly && !showBefore
+      ? {
+          from: selectedAnalyzedPly.played.from,
+          to: selectedAnalyzedPly.played.to,
+        }
+      : null
+  }, [activeVariation, selectedAnalyzedPly, showBefore])
 
   const currentArrows = useMemo<BoardArrow[] | undefined>(() => {
-    const arrowMove = selectedAnalyzedPly
-      ? selectedAnalyzedPly.bestMove
-      : currentAnalysis?.startBestMove
+    const arrowMove = activeVariation
+      ? activeVariation.bestMove
+      : selectedAnalyzedPly
+        ? selectedAnalyzedPly.bestMove
+        : currentAnalysis?.startBestMove
     if (!arrowMove) {
       return undefined
     }
@@ -375,10 +542,10 @@ export function AnalysisPage({
         color: BEST_MOVE_ARROW_COLOR,
       },
     ]
-  }, [currentAnalysis, selectedAnalyzedPly])
+  }, [activeVariation, currentAnalysis, selectedAnalyzedPly])
 
   const currentSquareBadge = useMemo<SquareBadge | null>(() => {
-    if (!selectedAnalyzedPly || showBefore) {
+    if (activeVariation || !selectedAnalyzedPly || showBefore) {
       return null
     }
     return {
@@ -386,7 +553,79 @@ export function AnalysisPage({
       ...moveLabelBadge(selectedAnalyzedPly.label),
       label: selectedAnalyzedPly.label,
     }
-  }, [selectedAnalyzedPly, showBefore])
+  }, [activeVariation, selectedAnalyzedPly, showBefore])
+
+  const canMoveBoard = useCallback(() => !isAnalyzing, [isAnalyzing])
+
+  const handleBoardMove = useCallback(
+    (move: BoardMove): boolean => {
+      if (isAnalyzing) {
+        return false
+      }
+      const chess = new Chess(currentFen)
+      let applied
+      try {
+        applied = chess.move({
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion,
+        })
+      } catch {
+        return false
+      }
+      if (!applied) {
+        return false
+      }
+
+      playSound(
+        classifyMoveSound(applied, {
+          inCheck: chess.inCheck(),
+          isGameOver: chess.isGameOver(),
+        }),
+        settings.soundEnabled,
+      )
+
+      const nextFen = chess.fen()
+      const newMove: VariationMove = {
+        san: applied.san,
+        from: applied.from,
+        to: applied.to,
+        fenAfter: nextFen,
+      }
+      const base =
+        variationRef.current && variationRef.current.jobId === activeJobId
+          ? variationRef.current
+          : {
+              jobId: activeJobId,
+              baseFen: mainFen,
+              baseScore: mainScore,
+              moves: [],
+              score: mainScore,
+              bestMove: null,
+              evaluating: false,
+            }
+
+      const nextVar: VariationState = {
+        ...base,
+        moves: [...base.moves, newMove],
+        bestMove: null,
+        evaluating: true,
+      }
+      variationRef.current = nextVar
+      setVariation(nextVar)
+      evaluateVariationFen(nextFen, activeJobId)
+      return true
+    },
+    [
+      activeJobId,
+      currentFen,
+      evaluateVariationFen,
+      isAnalyzing,
+      mainFen,
+      mainScore,
+      settings.soundEnabled,
+    ],
+  )
 
   const movePairs = useMemo(() => {
     if (!currentAnalysis) {
@@ -410,12 +649,14 @@ export function AnalysisPage({
   }, [currentAnalysis])
 
   const handleRetry = useCallback(() => {
+    clearVariation()
     setShowBeforeState(null)
     setJob((prev) => (prev ? { ...prev, jobId: prev.jobId + 1 } : null))
-  }, [])
+  }, [clearVariation])
 
   const startAnalysisJob = useCallback(
     (sans: string[], orientation: 'white' | 'black') => {
+      clearVariation()
       setPgnError(null)
       setShowBeforeState(null)
       setJob((prev) => ({
@@ -424,7 +665,7 @@ export function AnalysisPage({
         orientation,
       }))
     },
-    [],
+    [clearVariation],
   )
 
   const handlePgnSubmit = useCallback(
@@ -465,11 +706,11 @@ export function AnalysisPage({
             boardKey={job?.jobId ?? 0}
             fen={currentFen}
             orientation={activeOrientation}
-            canMove={canMoveNever}
-            onMove={onMoveNever}
+            canMove={canMoveBoard}
+            onMove={handleBoardMove}
             lastMove={currentLastMove}
             lastMoveColor={
-              selectedAnalyzedPly && !showBefore
+              !inVariation && selectedAnalyzedPly && !showBefore
                 ? badgeToneSquareTint(
                     moveLabelBadge(selectedAnalyzedPly.label).tone,
                   )
@@ -499,6 +740,42 @@ export function AnalysisPage({
             >
               Tekrar dene
             </button>
+          </div>
+        ) : null}
+
+        {activeVariation ? (
+          <div
+            className="analysis-variation"
+            role="region"
+            aria-label="Deneme varyantı"
+          >
+            <div className="analysis-variation-header">
+              <span className="analysis-variation-title">Deneme varyantı</span>
+              {activeVariation.evaluating ? (
+                <span className="analysis-variation-status">
+                  Değerlendiriliyor…
+                </span>
+              ) : null}
+            </div>
+            <p className="analysis-variation-moves">
+              {activeVariation.moves.map((m) => m.san).join(' ')}
+            </p>
+            <div className="analysis-variation-actions">
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={handleUndoVariation}
+              >
+                Geri al
+              </button>
+              <button
+                type="button"
+                className="bot-action-btn"
+                onClick={clearVariation}
+              >
+                {currentAnalysis ? 'Ana oyuna dön' : 'Tahtayı sıfırla'}
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -564,8 +841,14 @@ export function AnalysisPage({
               <button
                 type="button"
                 className="bot-action-btn"
-                disabled={effectivePly <= 0}
-                onClick={() => selectPly(Math.max(0, effectivePly - 1))}
+                disabled={effectivePly <= 0 && !inVariation}
+                onClick={() => {
+                  if (inVariation) {
+                    handleUndoVariation()
+                  } else {
+                    selectPly(Math.max(0, effectivePly - 1))
+                  }
+                }}
               >
                 Önceki
               </button>

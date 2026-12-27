@@ -22,31 +22,42 @@ function parseUci(uci: string): {
 }
 
 describe('lesson curriculum', () => {
-  it('defines exact 5 chapters in spec order and 15 lessons (3 per chapter)', () => {
+  it('defines 7 chapters in order and 25 lessons including White openings and Black defenses', () => {
     const expectedOrder: LessonChapterId[] = [
       'ozel',
       'matlar',
       'taktik',
       'acilis',
+      'acilis-beyaz',
+      'acilis-siyah',
       'oyunsonu',
     ]
     expect(LESSON_CHAPTERS.map((c) => c.id)).toEqual(expectedOrder)
-    expect(LESSONS).toHaveLength(15)
+    expect(LESSONS).toHaveLength(25)
 
     const ids = new Set(LESSONS.map((l) => l.id))
-    expect(ids.size).toBe(15)
+    expect(ids.size).toBe(25)
 
+    const expectedCounts: Record<LessonChapterId, number> = {
+      ozel: 3,
+      matlar: 3,
+      taktik: 3,
+      acilis: 3,
+      'acilis-beyaz': 5,
+      'acilis-siyah': 5,
+      oyunsonu: 3,
+    }
     for (const chapterId of expectedOrder) {
       const chapterLessons = LESSONS.filter((l) => l.chapterId === chapterId)
-      expect(chapterLessons).toHaveLength(3)
+      expect(chapterLessons).toHaveLength(expectedCounts[chapterId])
     }
 
-    // Curriculum includes multi-step lessons with opponent replies and at least one Black-perspective lesson
+    // Curriculum includes multi-step opening/defense lessons with opponent replies and Black-perspective lessons
     const multiStepLessons = LESSONS.filter((l) =>
       l.steps.some((s) => Boolean(s.reply)),
     )
-    expect(multiStepLessons.length).toBeGreaterThanOrEqual(2)
-    expect(LESSONS.some((l) => l.playerColor === 'b')).toBe(true)
+    expect(multiStepLessons.length).toBeGreaterThanOrEqual(12)
+    expect(LESSONS.filter((l) => l.playerColor === 'b').length).toBeGreaterThanOrEqual(6)
   })
 
   it('every lesson has valid FEN, legal moves, and verified rule properties', () => {
@@ -147,7 +158,7 @@ describe('lesson curriculum', () => {
     }
   })
 
-  it('unlocks lessons sequentially and keeps completed lessons unlocked', () => {
+  it('unlocks first lesson of every chapter and unlocks subsequent chapter lessons sequentially', () => {
     const first = LESSONS[0].id
     const second = LESSONS[1].id
     const third = LESSONS[2].id
@@ -157,9 +168,18 @@ describe('lesson curriculum', () => {
     expect(isLessonUnlocked(third, [])).toBe(false)
     expect(isLessonUnlocked('nonexistent-lesson', [])).toBe(false)
 
+    // First lesson of every chapter (e.g. White openings & Black defenses) is unlocked immediately
+    expect(isLessonUnlocked('acilis-italyan', [])).toBe(true)
+    expect(isLessonUnlocked('acilis-ispanyol', [])).toBe(false)
+    expect(isLessonUnlocked('savunma-sicilya', [])).toBe(true)
+    expect(isLessonUnlocked('savunma-fransiz', [])).toBe(false)
+
     // Completing lesson 0 unlocks lesson 1, not lesson 2
     expect(isLessonUnlocked(second, [first])).toBe(true)
     expect(isLessonUnlocked(third, [first])).toBe(false)
+
+    // Completing Italian unlocks Ruy Lopez
+    expect(isLessonUnlocked('acilis-ispanyol', ['acilis-italyan'])).toBe(true)
 
     // Already completed lesson remains unlocked even if prior isn't listed
     expect(isLessonUnlocked(third, [third])).toBe(true)
