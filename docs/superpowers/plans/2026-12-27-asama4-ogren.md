@@ -107,3 +107,34 @@
 - [ ] **Step 3:** Implement `LearnPage.tsx`, `App.tsx`, and flat dark CSS in `styles.css`.
 - [ ] **Step 4:** `npm.cmd test`, `npm.cmd run build`, `npm.cmd run lint` → PASS (0 errors, 0 new warnings).
 - [ ] **Step 5:** Commit `feat: interactive Learn page with 5 chapters and 15 lessons`.
+
+### Task 3: Chess sound effects and small mute toggle button
+
+**Files:**
+- Create: `src/game/sound.ts`, `src/game/sound.test.ts`
+- Modify: `src/settings/settings.ts`, `src/settings/settings.test.ts`, `src/components/Sidebar.tsx`, `src/pages/SettingsPage.tsx`, `src/pages/BotPage.tsx`, `src/pages/PuzzlePage.tsx`, `src/pages/AnalysisPage.tsx`, `src/pages/LearnPage.tsx`, `src/styles.css`, `src/App.test.tsx`
+
+**Interfaces (Produces):**
+- `src/game/sound.ts`:
+  - `export type SoundType = 'move' | 'capture' | 'castle' | 'check' | 'promote' | 'gameEnd' | 'wrong'`
+  - `export function classifyMoveSound(move: { captured?: string; promotion?: string; san?: string; flags?: string }, state?: { inCheck?: boolean; isGameOver?: boolean }): SoundType` — priority: `isGameOver` → `'gameEnd'`, `inCheck` or `san` ending in `+`/`#` → `'check'`, `promotion` → `'promote'`, `flags` containing `'k'`/`'q'` or `san` starting with `'O-O'` → `'castle'`, `captured` or `san` containing `'x'` → `'capture'`, else `'move'`.
+  - `export function playSound(type: SoundType, enabled = true): void` — synthesizes clean subtle wooden chess board tones via Web Audio API (`AudioContext` / `webkitAudioContext`), no-op when `!enabled` or `AudioContext` unavailable (jsdom-safe, catches autoplay/suspended errors gracefully).
+- `src/settings/settings.ts`:
+  - Add `soundEnabled: boolean` (default `true`) to `Settings` & `DEFAULT_SETTINGS`, persisted in `'satranc.ayarlar'`, backward-compatible migration in `normalizeSettings`.
+- `src/components/Sidebar.tsx` & `src/pages/SettingsPage.tsx`:
+  - Add a compact icon toggle button in `Sidebar` (`aria-label={settings.soundEnabled ? 'Sesi kapat' : 'Sesi aç'}`, `aria-pressed={!settings.soundEnabled}`) with a clean flat inline SVG speaker/muted icon so sound can be muted/unmuted from any page in 1 click.
+  - Add `'Ses efektleri'` checkbox in `SettingsPage.tsx`.
+- Wire `playSound` (respecting `settings.soundEnabled`) into:
+  - `BotPage` (player move, bot reply, game over),
+  - `PuzzlePage` (setup move, player correct/solved/wrong move, opponent reply, solution step),
+  - `LearnPage` (correct/completed/wrong move, opponent reply),
+  - `AnalysisPage` (stepping to a ply `k >= 1` via button/click/keyboard).
+
+- [ ] **Step 1: Write failing tests** in `src/game/sound.test.ts`, `src/settings/settings.test.ts`, and `src/App.test.tsx`:
+  - `sound.test.ts`: `classifyMoveSound` returns `'gameEnd'`, `'check'`, `'promote'`, `'castle'`, `'capture'`, `'move'` in priority order; `playSound` calls Web Audio oscillators when enabled and does nothing when `enabled === false` or `AudioContext` is absent.
+  - `settings.test.ts`: `soundEnabled` defaults to `true`, persists round-trip, falls back to `true` on legacy JSON missing `soundEnabled` or non-boolean value.
+  - `App.test.tsx`: clicking the small sidebar mute button (`'Sesi kapat'`) toggles to `'Sesi aç'` and persists `"soundEnabled":false` in `localStorage`.
+- [ ] **Step 2:** Run focused tests → FAIL.
+- [ ] **Step 3:** Implement `sound.ts`, settings update, Sidebar mute button, SettingsPage toggle, and sound triggers across Bot/Puzzles/Learn/Analysis.
+- [ ] **Step 4:** `npm.cmd test`, `npm.cmd run build`, `npm.cmd run lint` → PASS (0 errors, 0 new warnings).
+- [ ] **Step 5:** Commit `feat: add Web Audio chess sound effects and sidebar mute toggle`.
