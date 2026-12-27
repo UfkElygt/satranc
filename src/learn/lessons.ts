@@ -45,13 +45,13 @@ export const LESSONS: readonly Lesson[] = [
       'Kısa rok (e1→g1) şahı merkezdeki tehlikeden uzaklaştırırken h1 karesindeki kaleyi f1 hattından hızla oyuna sokar.',
     ],
     introFen:
-      'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+      'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
     introArrows: [
       { from: 'e1', to: 'g1', color: ARROW_GREEN },
       { from: 'h1', to: 'f1', color: ARROW_AMBER },
     ],
     exerciseFen:
-      'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+      'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
     playerColor: 'w',
     prompt: 'Beyaz ile kısa rok yaparak şahını güvene al.',
     steps: [
@@ -104,21 +104,21 @@ export const LESSONS: readonly Lesson[] = [
     explanation: [
       'Bir piyon karşı tarafın son yatayına ulaştığında Vezir, Kale, Fil veya At taşlarından birine terfi eder. Çoğu zaman en güçlü seçenek Vezir olsa da bazen Kale veya At seçmek daha güvenli olabilir.',
       'Şah mat ile pat arasındaki fark hayati önem taşır: rakip şah tehdit altındaysa ve kaçışı yoksa Şah Mat olur ve kazanırsın. Rakip şah tehdit altında değilse ancak yapabileceği hiçbir yasal hamle kalmadıysa Pat olur ve oyun berabere biter!',
-      'Bu konumda şahını f7 karesine yaklaştırırsan siyah şah sıkışıp pat olur; bunun yerine a7 piyonunu Vezir veya Kaleye terfi ettirerek doğrudan şah mat yapabilirsin.',
+      'Bu konumda h6 piyonunu h7 karesine sürmek (1. h7) siyah şaha şah çekmeden tüm yasal hamlelerini kapatır ve oyunu pat — berabere bitirir. Bunun yerine a7 piyonunu Vezir veya Kaleye terfi ettirerek (a8=V / a8=K) doğrudan şah mat yapabilirsin.',
     ],
-    introFen: '7k/P7/6K1/8/8/8/8/8 w - - 0 1',
+    introFen: '7k/P7/6KP/8/8/8/8/8 w - - 0 1',
     introArrows: [
       { from: 'a7', to: 'a8', color: ARROW_GREEN },
       { from: 'a8', to: 'h8', color: ARROW_AMBER },
     ],
-    exerciseFen: '7k/P7/6K1/8/8/8/8/8 w - - 0 1',
+    exerciseFen: '7k/P7/6KP/8/8/8/8/8 w - - 0 1',
     playerColor: 'w',
     prompt: 'Pat tuzağına düşmeden a7 piyonunu terfi ettirip şah mat yap.',
     steps: [
       {
         acceptedMoves: ['a7a8q', 'a7a8r'],
         wrongHint:
-          'a7 piyonunu a8 karesine sürüp Vezir veya Kale seç! Şahını f7\'ye oynamak siyahı pat bırakır.',
+          'a7 piyonunu a8 karesine sürüp Vezir veya Kale seç (a8=V / a8=K)! h6 piyonunu h7\'ye sürmek siyah şaha şah çekmeden yasal hamle bırakmaz ve pat (berabere) olur.',
         successNote:
           'Mükemmel! Piyon terfisi ile 8. yataydan doğrudan şah mat yaptın.',
       },

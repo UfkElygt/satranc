@@ -129,6 +129,24 @@ describe('lesson curriculum', () => {
     }
   })
 
+  it('verifies ozel-terfi-pat stalemate trap (h6h7) vs promotion checkmates (a7a8q, a7a8r)', () => {
+    const lesson = LESSONS.find((l) => l.id === 'ozel-terfi-pat')
+    expect(lesson).toBeDefined()
+
+    const trapBoard = new Chess(lesson!.exerciseFen)
+    const trapMove = trapBoard.move(parseUci('h6h7'))
+    expect(trapMove).not.toBeNull()
+    expect(trapBoard.isStalemate()).toBe(true)
+
+    for (const promoUci of ['a7a8q', 'a7a8r']) {
+      const winBoard = new Chess(lesson!.exerciseFen)
+      const promoMove = winBoard.move(parseUci(promoUci))
+      expect(promoMove).not.toBeNull()
+      expect(promoMove.isPromotion()).toBe(true)
+      expect(winBoard.isCheckmate()).toBe(true)
+    }
+  })
+
   it('unlocks lessons sequentially and keeps completed lessons unlocked', () => {
     const first = LESSONS[0].id
     const second = LESSONS[1].id
