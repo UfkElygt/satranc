@@ -9,7 +9,12 @@ import {
 } from '../components/Board'
 import { Engine, type EngineMove } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
-import { classifyMoveSound, playSound, type SoundType } from '../game/sound'
+import {
+  classifyBoardMove,
+  classifyUciMove,
+  playSound,
+  type SoundType,
+} from '../game/sound'
 import { loadPuzzles } from '../puzzles/loadPuzzles'
 import {
   DEFAULT_PROGRESS,
@@ -73,36 +78,6 @@ function formatDelta(delta: number): string {
   return delta > 0 ? `+${delta}` : `${delta}`
 }
 
-function classifyBoardMove(
-  fen: string,
-  move: { from: string; to: string; promotion?: string },
-): SoundType {
-  try {
-    const chess = new Chess(fen)
-    const applied = chess.move({
-      from: move.from,
-      to: move.to,
-      promotion: move.promotion,
-    })
-    if (!applied) return 'move'
-    return classifyMoveSound(applied, {
-      inCheck: chess.inCheck(),
-      isGameOver: chess.isGameOver(),
-    })
-  } catch {
-    return 'move'
-  }
-}
-
-function classifyUciMove(fen: string, uci: string | undefined): SoundType {
-  if (!uci || uci.length < 4) return 'move'
-  return classifyBoardMove(fen, {
-    from: uci.slice(0, 2),
-    to: uci.slice(2, 4),
-    promotion: uci.length > 4 ? uci[4] : undefined,
-  })
-}
-
 export function PuzzlePage({
   puzzles: puzzlesProp,
   loader = loadPuzzles,
@@ -160,6 +135,11 @@ export function PuzzlePage({
 
   const [setupPending, setSetupPending] = useState<boolean>(
     () => Boolean(puzzlesProp && setupDelayMs > 0),
+  )
+  const initialSetupSoundRef = useRef<SoundType>(
+    session
+      ? classifyUciMove(session.puzzle.fen, session.puzzle.moves[0])
+      : 'move',
   )
   const [feedback, setFeedback] = useState<FeedbackState>('idle')
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0)
@@ -225,7 +205,7 @@ export function PuzzlePage({
     if (puzzlesProp && setupDelayMs > 0) {
       scheduleTimer(() => {
         setSetupPending(false)
-        playSound('move', soundEnabledRef.current)
+        playSound(initialSetupSoundRef.current, soundEnabledRef.current)
       }, setupDelayMs)
     }
     return () => {
@@ -270,10 +250,14 @@ export function PuzzlePage({
       setMoveBadge(null)
       outcomeAppliedRef.current = false
       if (nextSession && setupDelayMs > 0) {
+        const setupSound = classifyUciMove(
+          nextSession.puzzle.fen,
+          nextSession.puzzle.moves[0],
+        )
         setSetupPending(true)
         scheduleTimer(() => {
           setSetupPending(false)
-          playSound('move', soundEnabledRef.current)
+          playSound(setupSound, soundEnabledRef.current)
         }, setupDelayMs)
       } else {
         setSetupPending(false)

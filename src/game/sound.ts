@@ -1,3 +1,5 @@
+import { Chess } from 'chess.js'
+
 export type SoundType =
   | 'move'
   | 'capture'
@@ -51,6 +53,47 @@ export function classifyMoveSound(
     return 'capture'
   }
   return 'move'
+}
+
+export function classifyBoardMove(
+  fen: string,
+  move: { from: string; to: string; promotion?: string },
+): SoundType {
+  try {
+    const chess = new Chess(fen)
+    const applied = chess.move({
+      from: move.from,
+      to: move.to,
+      promotion: move.promotion,
+    })
+    if (!applied) return 'move'
+    return classifyMoveSound(applied, {
+      inCheck: chess.inCheck(),
+      isGameOver: chess.isGameOver(),
+    })
+  } catch {
+    return 'move'
+  }
+}
+
+export function classifyUciMove(
+  fen: string,
+  uci: string | undefined,
+): SoundType {
+  if (!uci || uci.length < 4) return 'move'
+  return classifyBoardMove(fen, {
+    from: uci.slice(0, 2),
+    to: uci.slice(2, 4),
+    promotion: uci.length > 4 ? uci[4] : undefined,
+  })
+}
+
+export function isFenGameOver(fen: string): boolean {
+  try {
+    return new Chess(fen).isGameOver()
+  } catch {
+    return false
+  }
 }
 
 function getAudioContext(): AudioContext | null {

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  classifyBoardMove,
   classifyMoveSound,
+  classifyUciMove,
+  isFenGameOver,
   playSound,
   resetAudioContextForTests,
   type SoundType,
@@ -125,6 +128,44 @@ describe('classifyMoveSound', () => {
   it('defaults to move for ordinary quiet moves', () => {
     expect(classifyMoveSound({ san: 'e4', flags: 'b' })).toBe('move')
     expect(classifyMoveSound({})).toBe('move')
+  })
+})
+
+describe('classifyBoardMove, classifyUciMove, and isFenGameOver', () => {
+  it('classifies legal moves from FEN and falls back to move on invalid input', () => {
+    const startFen =
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+    expect(classifyBoardMove(startFen, { from: 'e2', to: 'e4' })).toBe('move')
+    expect(classifyUciMove(startFen, 'e2e4')).toBe('move')
+    expect(classifyBoardMove('invalid-fen', { from: 'e2', to: 'e4' })).toBe(
+      'move',
+    )
+    expect(classifyUciMove(startFen, undefined)).toBe('move')
+    expect(classifyUciMove(startFen, 'e2')).toBe('move')
+
+    // Checkmate -> gameEnd
+    const foolsMateFen =
+      'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2'
+    expect(classifyUciMove(foolsMateFen, 'd8h4')).toBe('gameEnd')
+
+    // Castling -> castle
+    const castleFen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'
+    expect(classifyUciMove(castleFen, 'e1g1')).toBe('castle')
+
+    // Capture -> capture
+    const captureFen =
+      'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+    expect(classifyUciMove(captureFen, 'e4d5')).toBe('capture')
+  })
+
+  it('detects terminal stalemate and checkmate FENs in isFenGameOver', () => {
+    // Stalemate: Black king on h8, White king on g6, White queen on f7
+    expect(isFenGameOver('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).toBe(true)
+    // Ongoing position
+    expect(
+      isFenGameOver('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'),
+    ).toBe(false)
+    expect(isFenGameOver('not-a-fen')).toBe(false)
   })
 })
 

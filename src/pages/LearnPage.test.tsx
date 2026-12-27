@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { badgeToneSquareTint } from '../analysis/classify'
+import * as sound from '../game/sound'
 import { LESSON_CHAPTERS, LESSONS } from '../learn/lessons'
 import { LEARN_STORAGE_KEY } from '../learn/progress'
 import { SettingsProvider } from '../settings/SettingsContext'
@@ -380,5 +381,28 @@ describe('LearnPage', () => {
     expect(
       screen.getByRole('button', { name: 'Ders listesi' }),
     ).toBeInTheDocument()
+  })
+
+  it('plays wrong sound on incorrect lesson move and classified sound on correct move', async () => {
+    const user = userEvent.setup()
+    const playSpy = vi.spyOn(sound, 'playSound')
+    const storage = createMemoryStorage()
+    const { container } = renderLearnPage({ storage })
+
+    await user.click(
+      screen.getByRole('button', { name: /Rok \(Şahı güvene al\)/ }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Alıştırmaya geç' }))
+    expect(playSpy).not.toHaveBeenCalled()
+
+    // Wrong move: e1 -> f1
+    await user.click(getSquare(container, 'e1'))
+    await user.click(getSquare(container, 'f1'))
+    expect(playSpy).toHaveBeenLastCalledWith('wrong', true)
+
+    // Correct move: e1 -> g1 (castling)
+    await user.click(getSquare(container, 'e1'))
+    await user.click(getSquare(container, 'g1'))
+    expect(playSpy).toHaveBeenLastCalledWith('castle', true)
   })
 })

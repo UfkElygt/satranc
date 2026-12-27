@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Engine, EngineMove } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
+import * as sound from '../game/sound'
 import { SettingsProvider } from '../settings/SettingsContext'
 import { BotPage } from './BotPage'
 
@@ -401,5 +402,30 @@ describe('BotPage', () => {
       sans: ['f3', 'e5', 'g4', 'Qh4#'],
       orientation: 'white',
     })
+  })
+
+  it('plays move sounds on player and bot moves and stays silent on mount, undo, and reset', async () => {
+    const user = userEvent.setup()
+    const playSpy = vi.spyOn(sound, 'playSound')
+    const fake = createFakeEngine()
+    const { container } = renderBotPage(fake.engine)
+
+    expect(playSpy).not.toHaveBeenCalled()
+
+    await user.click(getSquare(container, 'e2'))
+    await user.click(getSquare(container, 'e4'))
+    expect(playSpy).toHaveBeenLastCalledWith('move', true)
+
+    await act(async () => {
+      fake.lastCall().resolve({ from: 'e7', to: 'e5' })
+    })
+    expect(playSpy).toHaveBeenCalledTimes(2)
+    expect(playSpy).toHaveBeenLastCalledWith('move', true)
+
+    await user.click(screen.getByRole('button', { name: 'Geri al' }))
+    expect(playSpy).toHaveBeenCalledTimes(2)
+
+    await user.click(screen.getByRole('button', { name: 'Yeni oyun' }))
+    expect(playSpy).toHaveBeenCalledTimes(2)
   })
 })

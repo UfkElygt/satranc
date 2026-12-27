@@ -7,12 +7,15 @@ describe('App shell', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
-  it('renders six sidebar items', () => {
+  it('renders five sidebar items without Arkadaş', () => {
     render(<App />)
-    const labels = ['Öğren', 'Bulmacalar', 'Bot', 'Arkadaş', 'Analiz', 'Ayarlar']
+    const labels = ['Öğren', 'Bulmacalar', 'Bot', 'Analiz', 'Ayarlar']
     for (const label of labels) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+    expect(
+      screen.queryByRole('button', { name: 'Arkadaş' }),
+    ).not.toBeInTheDocument()
   })
 
   it('defaults to bot section', () => {
@@ -28,18 +31,6 @@ describe('App shell', () => {
       screen.getByRole('button', { name: 'Yeni başlayan' }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
-  })
-
-  it('unbuilt section shows Yakında', async () => {
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole('button', { name: 'Arkadaş' }))
-    expect(screen.getByRole('button', { name: 'Arkadaş' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
-    expect(screen.getByRole('heading', { name: 'Arkadaş' })).toBeInTheDocument()
-    expect(screen.getByText(/Yakında/)).toBeInTheDocument()
   })
 
   it('opens Öğren page from sidebar without Yakında', async () => {
@@ -145,7 +136,7 @@ describe('App shell', () => {
     ).not.toBeNull()
   })
 
-  it('opens Analiz directly from sidebar with empty state and leaves unbuilt sections as Yakında', async () => {
+  it('opens Analiz directly from sidebar with empty state', async () => {
     localStorage.clear()
     const user = userEvent.setup()
     render(<App />)
@@ -164,12 +155,6 @@ describe('App shell', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText('Yakında')).not.toBeInTheDocument()
-
-    for (const label of ['Arkadaş']) {
-      await user.click(screen.getByRole('button', { name: label }))
-      expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
-      expect(screen.getByText('Yakında')).toBeInTheDocument()
-    }
   })
 
   it('transitions from Bot Oyunu analiz et to Analiz with moves, spawns worker lazily, and preserves state across tabs', async () => {

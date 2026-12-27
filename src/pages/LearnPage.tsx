@@ -1,4 +1,3 @@
-import { Chess } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { badgeToneSquareTint } from '../analysis/classify'
 import {
@@ -7,7 +6,11 @@ import {
   type BoardMove,
   type SquareBadge,
 } from '../components/Board'
-import { classifyMoveSound, playSound, type SoundType } from '../game/sound'
+import {
+  classifyBoardMove,
+  classifyUciMove,
+  playSound,
+} from '../game/sound'
 import {
   getNextLesson,
   isLessonUnlocked,
@@ -53,36 +56,6 @@ function getDefaultStorage(): Storage | undefined {
   } catch {
     return undefined
   }
-}
-
-function classifyBoardMove(
-  fen: string,
-  move: { from: string; to: string; promotion?: string },
-): SoundType {
-  try {
-    const chess = new Chess(fen)
-    const applied = chess.move({
-      from: move.from,
-      to: move.to,
-      promotion: move.promotion,
-    })
-    if (!applied) return 'move'
-    return classifyMoveSound(applied, {
-      inCheck: chess.inCheck(),
-      isGameOver: chess.isGameOver(),
-    })
-  } catch {
-    return 'move'
-  }
-}
-
-function classifyUciMove(fen: string, uci: string | undefined): SoundType {
-  if (!uci || uci.length < 4) return 'move'
-  return classifyBoardMove(fen, {
-    from: uci.slice(0, 2),
-    to: uci.slice(2, 4),
-    promotion: uci.length > 4 ? uci[4] : undefined,
-  })
 }
 
 export function LearnPage({

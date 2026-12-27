@@ -12,6 +12,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChessComGame } from '../analysis/chessCom'
 import type { Engine, PositionEvaluation } from '../engine/engine'
+import * as sound from '../game/sound'
 import { SettingsProvider } from '../settings/SettingsContext'
 import { AnalysisPage, type AnalysisGameInput } from './AnalysisPage'
 
@@ -881,5 +882,31 @@ describe('AnalysisPage', () => {
       within(list).queryByText(/StaleOpponent/),
     ).not.toBeInTheDocument()
     expect(within(list).getByText(/NewOpponent \(1600\)/)).toBeInTheDocument()
+  })
+
+  it('plays classified sound when stepping to plies >= 1 and stays silent on mount and ply 0', async () => {
+    const user = userEvent.setup()
+    const playSpy = vi.spyOn(sound, 'playSound')
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+    expect(playSpy).not.toHaveBeenCalled()
+
+    // Stepping to ply 0 (İlk) stays silent
+    await user.click(screen.getByRole('button', { name: 'İlk' }))
+    expect(playSpy).not.toHaveBeenCalled()
+
+    // Stepping to ply 1 (1. f3) plays 'move'
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(playSpy).toHaveBeenLastCalledWith('move', true)
+
+    // Stepping to ply 4 (2... Qh4#) plays 'gameEnd'
+    await user.click(screen.getByRole('button', { name: 'Son' }))
+    expect(playSpy).toHaveBeenLastCalledWith('gameEnd', true)
   })
 })

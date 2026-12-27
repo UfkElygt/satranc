@@ -29,7 +29,7 @@ import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
-import { classifyMoveSound, playSound } from '../game/sound'
+import { classifyMoveSound, isFenGameOver, playSound } from '../game/sound'
 import { useSettings } from '../settings/SettingsContext'
 
 export type AnalysisGameInput = {
@@ -259,7 +259,11 @@ export function AnalysisPage({
           playSound(
             classifyMoveSound(
               { san: target.san },
-              { isGameOver: target.scoreAfter.type === 'checkmate' },
+              {
+                isGameOver:
+                  target.scoreAfter.type === 'checkmate' ||
+                  isFenGameOver(target.fenAfter),
+              },
             ),
             settings.soundEnabled,
           )
