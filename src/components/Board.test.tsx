@@ -12,6 +12,7 @@ function renderBoard(props: Partial<BoardProps> = {}) {
   const view = render(
     <SettingsProvider>
       <Board
+        boardKey={props.boardKey}
         fen={props.fen ?? DEFAULT_POSITION}
         orientation={props.orientation ?? 'white'}
         canMove={canMove}
@@ -329,6 +330,106 @@ describe('Board', () => {
     })
     expect(screen.queryByTestId('square-badge')).toBeNull()
     invalid.unmount()
+  })
+
+  it('remounts Chessboard cleanly on orientation or boardKey change while preserving instance across moves', () => {
+    const afterE4Fen =
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    const onMove = vi.fn(() => true)
+    const canMove = () => true
+
+    const { container, rerender } = render(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={DEFAULT_POSITION}
+          orientation="white"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+
+    const boardEl1 = container.querySelector('#game-board-board')
+    expect(boardEl1).not.toBeNull()
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'a8',
+    )
+
+    // Same orientation and boardKey -> same Chessboard instance (moves animate smoothly)
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={afterE4Fen}
+          orientation="white"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    expect(container.querySelector('#game-board-board')).toBe(boardEl1)
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+
+    // Orientation flip -> remounts Chessboard with new orientation and position
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={afterE4Fen}
+          orientation="black"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    const boardEl2 = container.querySelector('#game-board-board')
+    expect(boardEl2).not.toBeNull()
+    expect(boardEl2).not.toBe(boardEl1)
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'h1',
+    )
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+
+    // boardKey change -> remounts Chessboard cleanly with reset position
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={2}
+          fen={DEFAULT_POSITION}
+          orientation="black"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    const boardEl3 = container.querySelector('#game-board-board')
+    expect(boardEl3).not.toBeNull()
+    expect(boardEl3).not.toBe(boardEl2)
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'h1',
+    )
+    expect(
+      getSquare(container, 'e2').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
   })
 })
 

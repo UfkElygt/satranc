@@ -29,6 +29,7 @@ export type BoardMove = {
 
 export type BoardProps = {
   id?: string
+  boardKey?: string | number
   fen: string
   orientation: 'white' | 'black'
   canMove: (color: 'w' | 'b') => boolean
@@ -84,6 +85,7 @@ function loadChess(fen: string): Chess {
 
 export function Board({
   id = 'game-board',
+  boardKey,
   fen,
   orientation,
   canMove,
@@ -302,6 +304,7 @@ export function Board({
   return (
     <div className="board-wrapper">
       <Chessboard
+        key={`${orientation}:${boardKey ?? ''}`}
         options={{
           id,
           position: fen,

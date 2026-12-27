@@ -278,7 +278,9 @@ export function PuzzlePage({
         const replied = opponentReply(pendingSession)
         setSession(replied)
         setReplyPending(false)
-        setMoveBadge(null)
+        if (replied.status !== 'solved') {
+          setMoveBadge(null)
+        }
         if (replied.status === 'solved') {
           setFeedback('solved')
           setEnded(true)
@@ -429,6 +431,7 @@ export function PuzzlePage({
       <main className="board-area" aria-label="Satranç tahtası">
         <Board
           id="puzzle-board"
+          boardKey={session?.puzzle.id ?? ''}
           fen={session ? session.fen : DEFAULT_POSITION}
           orientation={session?.playerColor === 'b' ? 'black' : 'white'}
           canMove={session ? canMove : neverMove}

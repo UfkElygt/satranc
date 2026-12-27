@@ -174,22 +174,33 @@ export async function fetchChessComGames(
     ? archivesPayload.archives.filter((entry): entry is string => typeof entry === 'string')
     : []
 
+  const effectiveLimit = Math.max(0, limit)
   const collected: ChessComGame[] = []
   for (
     let i = archives.length - 1, fetched = 0;
-    i >= 0 && fetched < 2 && collected.length < limit;
+    i >= 0 && fetched < 2 && collected.length < effectiveLimit;
     i -= 1, fetched += 1
   ) {
     const monthPayload = await fetchJson<{ games?: unknown }>(archives[i], fetchFn)
     const rawGames = Array.isArray(monthPayload?.games) ? monthPayload.games : []
-    for (const raw of rawGames) {
+    const sortedRaw = [...rawGames].sort(
+      (a, b) =>
+        (isRecord(b) && typeof b.end_time === 'number' ? b.end_time : 0) -
+        (isRecord(a) && typeof a.end_time === 'number' ? a.end_time : 0),
+    )
+    let monthCollected = 0
+    for (const raw of sortedRaw) {
+      if (monthCollected >= effectiveLimit || collected.length >= effectiveLimit) {
+        break
+      }
       const parsed = mapRawGame(raw, lower)
       if (parsed) {
         collected.push(parsed)
+        monthCollected += 1
       }
     }
   }
 
   collected.sort((a, b) => b.endTime - a.endTime)
-  return collected.slice(0, Math.max(0, limit))
+  return collected.slice(0, effectiveLimit)
 }

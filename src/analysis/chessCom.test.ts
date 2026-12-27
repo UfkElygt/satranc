@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as analyzeGame from './analyzeGame'
 import { fetchChessComGames } from './chessCom'
 
 const SAMPLE_PGN = [
@@ -17,6 +18,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('fetchChessComGames', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
   it('rejects empty or invalid usernames before fetching', async () => {
     const fetchMock = vi.fn<typeof fetch>()
 
@@ -272,5 +276,38 @@ describe('fetchChessComGames', () => {
     const games = await fetchChessComGames('p1', fetchMock)
     expect(games).toHaveLength(drawCodes.length)
     expect(games.every((g) => g.outcome === 'draw')).toBe(true)
+  })
+
+  it('pre-sorts archive games by end_time descending and stops parsing PGNs once limit is reached', async () => {
+    const parseSpy = vi.spyOn(analyzeGame, 'parsePgnOrSans')
+
+    // 20 games in oldest-first order (end_time 1001..1020); older ones have broken PGNs
+    const rawGames = Array.from({ length: 20 }, (_, idx) => {
+      const endTime = 1001 + idx
+      const isTop3 = idx >= 17
+      return {
+        url: `https://www.chess.com/game/live/${endTime}`,
+        pgn: isTop3 ? SAMPLE_PGN : 'not a valid pgn at all !!!',
+        end_time: endTime,
+        time_class: 'blitz',
+        rules: 'chess',
+        white: { username: 'hikaru', rating: 3200, result: 'win' },
+        black: { username: `Opp${idx}`, rating: 3000, result: 'resigned' },
+      }
+    })
+
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).endsWith('/archives')) {
+        return jsonResponse({
+          archives: ['https://api.chess.com/pub/player/hikaru/games/2026/12'],
+        })
+      }
+      return jsonResponse({ games: rawGames })
+    })
+
+    const games = await fetchChessComGames('hikaru', fetchMock, 3)
+
+    expect(games.map((g) => g.endTime)).toEqual([1020, 1019, 1018])
+    expect(parseSpy).toHaveBeenCalledTimes(3)
   })
 })

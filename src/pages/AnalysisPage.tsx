@@ -457,6 +457,7 @@ export function AnalysisPage({
           <EvalBar score={currentScore} orientation={activeOrientation} />
           <Board
             id="analysis-board"
+            boardKey={job?.jobId ?? 0}
             fen={currentFen}
             orientation={activeOrientation}
             canMove={canMoveNever}
