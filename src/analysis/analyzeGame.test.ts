@@ -47,6 +47,30 @@ describe('parsePgnOrSans', () => {
 
     expect(parsePgnOrSans(customFenPgn)).toBeNull()
   })
+
+  it('parses a real Chess.com PGN with Live Chess headers, clk comments, and 1-0 result', () => {
+    const chessComPgn = [
+      '[Event "Live Chess"]',
+      '[Site "Chess.com"]',
+      '[Date "2026.12.27"]',
+      '[Round "-"]',
+      '[White "PlayerOne"]',
+      '[Black "PlayerTwo"]',
+      '[Result "1-0"]',
+      '[TimeControl "600"]',
+      '[Termination "PlayerOne won by resignation"]',
+      '',
+      '1. e4 {[%clk 0:09:58.2]} 1... e5 {[%clk 0:09:57.9]} 2. Nf3 {[%clk 0:09:55.0]} 2... Nc6 {[%clk 0:09:53.4]} 3. Bb5 {[%clk 0:09:50.1]} 1-0',
+    ].join('\n')
+
+    expect(parsePgnOrSans(chessComPgn)).toEqual([
+      'e4',
+      'e5',
+      'Nf3',
+      'Nc6',
+      'Bb5',
+    ])
+  })
 })
 
 describe('analyzeGame', () => {
