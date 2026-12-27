@@ -287,16 +287,24 @@ export function PuzzlePage({
   const handleShowSolution = useCallback(() => {
     if (!canInteract || !session) return
     clearTimers()
+    setFeedback('idle')
     setHintLevel(0)
     setUsedHint(true)
     setShowingSolution(true)
 
+    const finishSolution = (finalSession: PuzzleSession) => {
+      setShowingSolution(false)
+      setEnded(true)
+      setFeedback('solution')
+      applyOutcome(
+        finalSession.puzzle,
+        finalSession.mistakes > 0 ? 'failed' : 'hinted',
+      )
+    }
+
     const step = (cur: PuzzleSession) => {
       if (cur.status === 'solved' || cur.ply >= cur.puzzle.moves.length) {
-        setShowingSolution(false)
-        setEnded(true)
-        setFeedback('solution')
-        applyOutcome(cur.puzzle, cur.mistakes > 0 ? 'failed' : 'hinted')
+        finishSolution(cur)
         return
       }
 
@@ -305,10 +313,7 @@ export function PuzzlePage({
       if (chess.turn() === cur.playerColor) {
         const exp = expectedMove(cur)
         if (!exp) {
-          setShowingSolution(false)
-          setEnded(true)
-          setFeedback('solution')
-          applyOutcome(cur.puzzle, cur.mistakes > 0 ? 'failed' : 'hinted')
+          finishSolution(cur)
           return
         }
         next = playerMove(cur, exp).session
@@ -319,10 +324,7 @@ export function PuzzlePage({
       setSession(next)
 
       if (next.status === 'solved' || next.ply >= next.puzzle.moves.length) {
-        setShowingSolution(false)
-        setEnded(true)
-        setFeedback('solution')
-        applyOutcome(next.puzzle, next.mistakes > 0 ? 'failed' : 'hinted')
+        finishSolution(next)
         return
       }
 
@@ -332,41 +334,39 @@ export function PuzzlePage({
     step(session)
   }, [applyOutcome, canInteract, clearTimers, replyDelayMs, scheduleTimer, session])
 
+  const finalizePendingExit = useCallback((): PuzzleProgress => {
+    if (!session || ended || outcomeAppliedRef.current) {
+      return progressRef.current
+    }
+    if (showingSolution) {
+      return applyOutcome(
+        session.puzzle,
+        session.mistakes > 0 ? 'failed' : 'hinted',
+      )
+    }
+    if (session.mistakes > 0 || session.ply > 1) {
+      return applyOutcome(session.puzzle, 'failed')
+    }
+    return progressRef.current
+  }, [applyOutcome, ended, session, showingSolution])
+
   const handleNextPuzzle = useCallback(() => {
     if (!allPuzzles) return
     clearTimers()
-
-    let nextProgress = progressRef.current
-    if (session && !ended) {
-      if (showingSolution) {
-        nextProgress = applyOutcome(
-          session.puzzle,
-          session.mistakes > 0 ? 'failed' : 'hinted',
-        )
-      } else if (session.mistakes > 0 || session.ply > 1) {
-        nextProgress = applyOutcome(session.puzzle, 'failed')
-      }
-    }
-
+    const nextProgress = finalizePendingExit()
     beginPuzzle(allPuzzles, themeRef.current, nextProgress, session?.puzzle.id)
-  }, [
-    allPuzzles,
-    applyOutcome,
-    beginPuzzle,
-    clearTimers,
-    ended,
-    session,
-    showingSolution,
-  ])
+  }, [allPuzzles, beginPuzzle, clearTimers, finalizePendingExit, session])
 
   const handleThemeChange = useCallback(
     (nextTheme: string) => {
       themeRef.current = nextTheme
       setTheme(nextTheme)
       if (!allPuzzles) return
-      beginPuzzle(allPuzzles, nextTheme, progressRef.current)
+      clearTimers()
+      const nextProgress = finalizePendingExit()
+      beginPuzzle(allPuzzles, nextTheme, nextProgress, session?.puzzle.id)
     },
-    [allPuzzles, beginPuzzle],
+    [allPuzzles, beginPuzzle, clearTimers, finalizePendingExit, session],
   )
 
   const handleRetryLoad = useCallback(() => {

@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PUZZLE_STORAGE_KEY } from '../puzzles/progress'
 import type { Puzzle } from '../puzzles/types'
 import { SettingsProvider } from '../settings/SettingsContext'
@@ -28,6 +28,12 @@ const FORK_PUZZLE: Puzzle = {
   moves: ['h7h6', 'e7e8q'],
   rating: 810,
   themes: ['fork', 'promotion'],
+}
+
+const BLACK_FORK_MATE_PUZZLE: Puzzle = {
+  ...BLACK_MATE_IN_2,
+  id: 'p-fork-mate',
+  themes: ['mate', 'fork'],
 }
 
 function createMemoryStorage(): Storage {
@@ -78,6 +84,10 @@ function renderPuzzlePage(props: PuzzlePageProps = {}) {
 describe('PuzzlePage', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('loads puzzle and shows player orientation, status, rating, and streak', () => {
@@ -283,5 +293,278 @@ describe('PuzzlePage', () => {
     expect(parsed.rating).toBeGreaterThan(800)
     expect(parsed.streak).toBe(1)
     expect(parsed.solvedIds).toContain('p-mate1')
+  })
+
+  it('changing theme after a wrong move applies failed, resets streak, persists, and skips exited puzzle', async () => {
+    const user = userEvent.setup()
+    const storage = createMemoryStorage()
+    storage.setItem(
+      PUZZLE_STORAGE_KEY,
+      JSON.stringify({ rating: 800, solvedIds: [], streak: 2 }),
+    )
+
+    const { container } = renderPuzzlePage({
+      puzzles: [BLACK_FORK_MATE_PUZZLE, FORK_PUZZLE],
+      storage,
+    })
+
+    expect(
+      screen.getByText('Siyah oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Seri: 2')).toBeInTheDocument()
+
+    // Wrong move c7 -> c6
+    await user.click(getSquare(container, 'c7'))
+    await user.click(getSquare(container, 'c6'))
+    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+
+    // Change theme to 'fork' (both puzzles match 'fork', exited puzzle must not be re-served)
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Konu' }),
+      'fork',
+    )
+
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Puanın: 784')).toBeInTheDocument()
+    expect(screen.getByText('Seri: 0')).toBeInTheDocument()
+
+    const raw = storage.getItem(PUZZLE_STORAGE_KEY)
+    expect(raw).not.toBeNull()
+    const parsed = JSON.parse(raw!)
+    expect(parsed.rating).toBe(784)
+    expect(parsed.streak).toBe(0)
+    expect(parsed.solvedIds).toContain('p-fork-mate')
+  })
+
+  it('changing theme during show solution applies hinted without increasing rating and resets streak', () => {
+    vi.useFakeTimers()
+    const storage = createMemoryStorage()
+    storage.setItem(
+      PUZZLE_STORAGE_KEY,
+      JSON.stringify({ rating: 750, solvedIds: [], streak: 2 }),
+    )
+
+    renderPuzzlePage({
+      puzzles: [BLACK_FORK_MATE_PUZZLE, FORK_PUZZLE],
+      storage,
+      replyDelayMs: 400,
+    })
+
+    expect(screen.getByText('Seri: 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
+
+    // Change theme mid-solution before the 400ms timer fires next move
+    fireEvent.change(screen.getByRole('combobox', { name: 'Konu' }), {
+      target: { value: 'fork' },
+    })
+
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    // Hinted at 750 vs 800 puzzle rating must not increase rating (stays 750)
+    expect(screen.getByText('Puanın: 750')).toBeInTheDocument()
+    expect(screen.getByText('Seri: 0')).toBeInTheDocument()
+
+    const raw = storage.getItem(PUZZLE_STORAGE_KEY)
+    expect(raw).not.toBeNull()
+    const parsed = JSON.parse(raw!)
+    expect(parsed.rating).toBe(750)
+    expect(parsed.streak).toBe(0)
+    expect(parsed.solvedIds).toContain('p-fork-mate')
+
+    // Advancing timers must not resume the cancelled solution playback
+    act(() => {
+      vi.advanceTimersByTime(1200)
+    })
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Çözüm gösterildi.')).toBeNull()
+  })
+
+  it('blocks board input during 400ms opponent reply delay until timer fires', () => {
+    vi.useFakeTimers()
+    const { container } = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2],
+      replyDelayMs: 400,
+    })
+
+    fireEvent.click(getSquare(container, 'c7'))
+    fireEvent.click(getSquare(container, 'c1'))
+
+    expect(screen.getByText('Doğru! Devam et.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İpucu' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Çözümü göster' }),
+    ).toBeDisabled()
+
+    // Attempt board input while reply is pending -> must be ignored
+    fireEvent.click(getSquare(container, 'c1'))
+    fireEvent.click(getSquare(container, 'f1'))
+    expect(screen.getByText('Doğru! Devam et.')).toBeInTheDocument()
+    expect(
+      getSquare(container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(399)
+    })
+    expect(
+      getSquare(container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'İpucu' })).toBeDisabled()
+
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(
+      getSquare(container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'İpucu' })).toBeEnabled()
+
+    // Now final move succeeds
+    fireEvent.click(getSquare(container, 'c1'))
+    fireEvent.click(getSquare(container, 'f1'))
+    expect(screen.getByText('Çözüldü!')).toBeInTheDocument()
+  })
+
+  it('cancels pending 400ms opponent reply timer on next puzzle, theme change, and unmount', () => {
+    vi.useFakeTimers()
+
+    // 1. 'Sonraki bulmaca' cancels pending reply timer
+    const first = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2, WHITE_MATE_IN_1],
+      replyDelayMs: 400,
+    })
+    fireEvent.click(getSquare(first.container, 'c7'))
+    fireEvent.click(getSquare(first.container, 'c1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
+
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    expect(
+      getSquare(first.container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+    first.unmount()
+
+    // 2. Theme change cancels pending reply timer
+    const second = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2, FORK_PUZZLE],
+      replyDelayMs: 400,
+    })
+    fireEvent.click(getSquare(second.container, 'c7'))
+    fireEvent.click(getSquare(second.container, 'c1'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Konu' }), {
+      target: { value: 'fork' },
+    })
+
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(
+      screen.getByText('Beyaz oynar — en iyi hamleyi bul'),
+    ).toBeInTheDocument()
+    expect(
+      getSquare(second.container, 'e7').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    second.unmount()
+
+    // 3. Unmount cancels pending reply timer without errors or warnings
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const third = renderPuzzlePage({
+        puzzles: [BLACK_MATE_IN_2],
+        replyDelayMs: 400,
+      })
+      fireEvent.click(getSquare(third.container, 'c7'))
+      fireEvent.click(getSquare(third.container, 'c1'))
+      third.unmount()
+
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('show solution advances step-by-step on 400ms cadence, clears stale feedback, and ends with Çözüm gösterildi.', () => {
+    vi.useFakeTimers()
+    const { container } = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2],
+      replyDelayMs: 400,
+    })
+
+    // Trigger stale wrong-move feedback first
+    fireEvent.click(getSquare(container, 'c7'))
+    fireEvent.click(getSquare(container, 'c6'))
+    expect(screen.getByText('Yanlış hamle. Tekrar dene.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
+
+    // Immediately: first solution move c7 -> c1 lands and stale feedback is cleared
+    expect(screen.queryByText('Yanlış hamle. Tekrar dene.')).toBeNull()
+    expect(screen.queryByText('Çözüm gösterildi.')).toBeNull()
+    expect(
+      getSquare(container, 'c1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(
+      getSquare(container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+
+    // After 400ms: opponent move f2 -> f1 lands
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(
+      getSquare(container, 'f1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(screen.queryByText('Çözüm gösterildi.')).toBeNull()
+
+    // After another 400ms: final move c1 -> f1 lands and solution completes
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(
+      getSquare(container, 'c1').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
+    expect(screen.getByText('Çözüm gösterildi.')).toBeInTheDocument()
   })
 })
