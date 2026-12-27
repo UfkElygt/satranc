@@ -764,11 +764,112 @@ button {
   font-weight: 600;
 }
 
+.analysis-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.chesscom-import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chesscom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chesscom-form .settings-group-label {
+  margin-bottom: 0;
+}
+
+.chesscom-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.chesscom-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  background-color: #262421;
+  color: #e8e6e3;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.chesscom-input:focus {
+  outline: 2px solid #e8e6e3;
+  outline-offset: -1px;
+}
+
+.chesscom-submit-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.chesscom-empty {
+  margin: 0;
+  padding: 8px 10px;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  font-size: 0.825rem;
+  color: #b5b2ad;
+}
+
+.chesscom-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background-color: #262421;
+  border: 1px solid #3e3c38;
+  border-radius: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.chesscom-list-item + .chesscom-list-item {
+  border-top: 1px solid #3e3c38;
+}
+
+.chesscom-game-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  background-color: transparent;
+  color: #e8e6e3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chesscom-game-btn:hover {
+  background-color: #3a3834;
+}
+
+.chesscom-game-opponent {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.chesscom-game-meta {
+  font-size: 0.75rem;
+  color: #b5b2ad;
+}
+
 .pgn-form {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: auto;
 }
 
 .pgn-form .settings-group-label {

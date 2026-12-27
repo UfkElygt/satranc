@@ -14,12 +14,17 @@ import {
   type GameAnalysis,
 } from '../analysis/analyzeGame'
 import {
+  fetchChessComGames,
+  type ChessComGame,
+} from '../analysis/chessCom'
+import {
   isSuboptimalLabel,
   MOVE_LABELS,
   moveLabelBadge,
   type MoveLabel,
 } from '../analysis/classify'
 import { Board, type SquareBadge } from '../components/Board'
+import { ChessComImport } from '../components/ChessComImport'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
@@ -34,6 +39,7 @@ export type AnalysisPageProps = {
   game?: AnalysisGameInput | null
   engine?: Engine
   isActive?: boolean
+  fetchChessCom?: (username: string) => Promise<ChessComGame[]>
 }
 
 type AnalysisJob = {
@@ -83,6 +89,7 @@ export function AnalysisPage({
   game,
   engine,
   isActive = true,
+  fetchChessCom = fetchChessComGames,
 }: AnalysisPageProps) {
   const ownedEngineRef = useRef<Engine | null>(null)
 
@@ -402,6 +409,19 @@ export function AnalysisPage({
     setJob((prev) => (prev ? { ...prev, jobId: prev.jobId + 1 } : null))
   }, [])
 
+  const startAnalysisJob = useCallback(
+    (sans: string[], orientation: 'white' | 'black') => {
+      setPgnError(null)
+      setShowBeforeState(null)
+      setJob((prev) => ({
+        jobId: (prev?.jobId ?? 0) + 1,
+        sans,
+        orientation,
+      }))
+    },
+    [],
+  )
+
   const handlePgnSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault()
@@ -410,15 +430,24 @@ export function AnalysisPage({
         setPgnError('Geçersiz PGN.')
         return
       }
-      setPgnError(null)
-      setShowBeforeState(null)
-      setJob((prev) => ({
-        jobId: (prev?.jobId ?? 0) + 1,
-        sans: parsed,
-        orientation: 'white',
-      }))
+      startAnalysisJob(parsed, 'white')
     },
-    [pgnText],
+    [pgnText, startAnalysisJob],
+  )
+
+  const handleSelectChessComGame = useCallback(
+    (selectedGame: ChessComGame) => {
+      const parsed = parsePgnOrSans(selectedGame.pgn)
+      if (!parsed) {
+        setPgnError('Geçersiz PGN.')
+        return
+      }
+      startAnalysisJob(
+        parsed,
+        selectedGame.playerColor === 'b' ? 'black' : 'white',
+      )
+    },
+    [startAnalysisJob],
   )
 
   return (
@@ -631,33 +660,40 @@ export function AnalysisPage({
           </>
         ) : null}
 
-        <form className="pgn-form" onSubmit={handlePgnSubmit}>
-          <label className="settings-group-label" htmlFor="pgn-textarea">
-            PGN ile analiz
-          </label>
-          <textarea
-            id="pgn-textarea"
-            className="pgn-textarea"
-            aria-label="PGN metni"
-            placeholder="1. e4 e5 2. Nf3 …"
-            rows={3}
-            value={pgnText}
-            onChange={(event) => {
-              setPgnText(event.target.value)
-              if (pgnError) {
-                setPgnError(null)
-              }
-            }}
+        <div className="analysis-imports">
+          <ChessComImport
+            fetchChessCom={fetchChessCom}
+            onSelectGame={handleSelectChessComGame}
           />
-          {pgnError ? (
-            <p className="pgn-error" role="alert">
-              {pgnError}
-            </p>
-          ) : null}
-          <button type="submit" className="bot-primary-btn">
-            PGN analiz et
-          </button>
-        </form>
+
+          <form className="pgn-form" onSubmit={handlePgnSubmit}>
+            <label className="settings-group-label" htmlFor="pgn-textarea">
+              PGN ile analiz
+            </label>
+            <textarea
+              id="pgn-textarea"
+              className="pgn-textarea"
+              aria-label="PGN metni"
+              placeholder="1. e4 e5 2. Nf3 …"
+              rows={3}
+              value={pgnText}
+              onChange={(event) => {
+                setPgnText(event.target.value)
+                if (pgnError) {
+                  setPgnError(null)
+                }
+              }}
+            />
+            {pgnError ? (
+              <p className="pgn-error" role="alert">
+                {pgnError}
+              </p>
+            ) : null}
+            <button type="submit" className="bot-primary-btn">
+              PGN analiz et
+            </button>
+          </form>
+        </div>
       </aside>
     </>
   )
