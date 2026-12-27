@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# Satranç — Öğren, Bulmaca Çöz, Analiz Et
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Tamamen tarayıcı içinde çalışan (sunucusuz), Türkçe satranç öğrenme, taktik bulmaca, Stockfish bot ve oyun analizi web uygulaması.
 
-Currently, two official plugins are available:
+## Özellikler
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Öğren (7 Bölüm / 25 Etkileşimli Ders):** Özel hamleler, temel matlar, taktikler, açılış prensipleri, **Beyaz ile açılışlar** (İtalyan, İspanyol, Vezir Gambiti, Londra, İskoç), **Siyah ile savunmalar** (Sicilya, Fransız, Caro-Kann, Şah-Hint, Slav) ve oyunsonu temelleri.
+- **Bulmacalar (3.000 Lichess Bulmacası):** Elo tabanlı uyarlanabilir puan sistemi, 14 taktik konusu filtresi, 2 aşamalı ipucu, yanlış hamlede Stockfish çürütme oku + Türkçe açıklama ve güçlü/geliştirilebilir konu istatistikleri.
+- **Bota Karşı Oyna:** Tarayıcı içi Stockfish 19 WebAssembly motoru ile 5 zorluk seviyesi (`Yeni başlayan` → `Usta`), geri alma, ipucu ve tek tıkla analize geçiş.
+- **Oyun Analizi:** Değerlendirme çubuğu, tahta üzerinde vektörel kalite rozetleri (`!!`, `!`, `?!`, `?`, `??`), en iyi hamle okları, tahtada canlı deneme varyantı oynatma, PGN yapıştırma ve **Chess.com** kullanıcı adıyla son maçları çekip analiz etme.
+- **Görsel & Ses:** 6 tahta teması, 5 vurgu rengi, Web Audio ses efektleri, tek tıkla sessize alma ve masaüstü + mobil uyumlu arayüz.
 
-## React Compiler
+## Bilgisayarda Çalıştırma
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Tek Tıkla (Windows)
+Proje klasöründeki **`baslat.bat`** dosyasına çift tıklayın (tarayıcıda otomatik açılır).
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+### Komut Satırı ile
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Derleme ve testler:
+```bash
+npm test
+npm run build
+npm run lint
+```
+
+## Web Sitesi Olarak Yayınlama
+
+Proje tamamen statik derlendiği (`dist/`) ve göreli yollar (`base: './'`) kullandığı için hem kök alan adlarında hem alt klasörlerde ek ayar gerektirmeden çalışır:
+
+- **GitHub Pages:** `.github/workflows/deploy.yml` hazırdır. Repo ayarlarından **Settings → Pages → Source: GitHub Actions** seçildiğinde `main` dalına yapılan her gönderimde site otomatik yayınlanır.
+- **Vercel / Netlify / Cloudflare Pages:** GitHub reposunu bağlayıp Build Command olarak `npm run build`, Output Directory olarak `dist` seçmeniz yeterlidir.
+
+## Lisans ve Veri Kaynakları
+
+- Bulmaca veri seti (`public/puzzles.json`): [Lichess Açık Bulmaca Veritabanı](https://database.lichess.org/#puzzles) (**CC0 1.0** kamu malı).
+- Satranç motoru: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (**GPLv3**).
+- Satranç taşları ve tahta bileşeni: `react-chessboard` & `chess.js` (**MIT / BSD**).
