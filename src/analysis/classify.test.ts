@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  badgeToneSquareTint,
   classifyMove,
   isSuboptimalLabel,
   MOVE_LABELS,
@@ -38,6 +39,14 @@ describe('MOVE_LABELS, isSuboptimalLabel, and moveLabelBadge', () => {
       symbol: '??',
       tone: 'blunder',
     })
+  })
+
+  it('maps each BadgeTone to its exact semi-transparent square tint', () => {
+    expect(badgeToneSquareTint('best')).toBe('rgba(92, 154, 66, 0.45)')
+    expect(badgeToneSquareTint('good')).toBe('rgba(118, 150, 86, 0.42)')
+    expect(badgeToneSquareTint('inaccuracy')).toBe('rgba(196, 154, 58, 0.48)')
+    expect(badgeToneSquareTint('mistake')).toBe('rgba(208, 122, 50, 0.5)')
+    expect(badgeToneSquareTint('blunder')).toBe('rgba(224, 90, 79, 0.55)')
   })
 })
 

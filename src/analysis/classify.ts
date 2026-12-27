@@ -31,6 +31,22 @@ export function moveLabelBadge(label: MoveLabel): {
   }
 }
 
+/** Returns the flat semi-transparent square tint for a move badge tone. */
+export function badgeToneSquareTint(tone: BadgeTone): string {
+  switch (tone) {
+    case 'best':
+      return 'rgba(92, 154, 66, 0.45)'
+    case 'good':
+      return 'rgba(118, 150, 86, 0.42)'
+    case 'inaccuracy':
+      return 'rgba(196, 154, 58, 0.48)'
+    case 'mistake':
+      return 'rgba(208, 122, 50, 0.5)'
+    case 'blunder':
+      return 'rgba(224, 90, 79, 0.55)'
+  }
+}
+
 /** Returns true when a move label warrants showing a better alternative. */
 export function isSuboptimalLabel(label: MoveLabel): boolean {
   return label === 'Hatalı' || label === 'Hata' || label === 'Büyük hata'

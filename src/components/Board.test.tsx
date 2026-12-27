@@ -18,7 +18,9 @@ function renderBoard(props: Partial<BoardProps> = {}) {
         canMove={canMove}
         onMove={onMove}
         lastMove={props.lastMove}
+        lastMoveColor={props.lastMoveColor}
         arrows={props.arrows}
+        allowDrawingArrows={props.allowDrawingArrows}
         squareBadge={props.squareBadge}
         animateMoves={props.animateMoves}
       />
@@ -262,6 +264,49 @@ describe('Board', () => {
     expect(h5Inner.style.background).toContain('rgba(255, 255, 51, 0.5)')
     expect(e8Inner.style.background).toBeTruthy()
     expect(container.querySelector('svg marker')).not.toBeNull()
+  })
+
+  it('renders colored BoardArrow objects and tints both lastMove squares with lastMoveColor', () => {
+    const { container } = renderBoard({
+      lastMove: { from: 'e2', to: 'e4' },
+      lastMoveColor: 'rgba(224, 90, 79, 0.55)',
+      arrows: [{ from: 'g1', to: 'f3', color: '#e05a4f' }],
+    })
+
+    const e2Inner = getSquare(container, 'e2').lastElementChild as HTMLElement
+    const e4Inner = getSquare(container, 'e4').lastElementChild as HTMLElement
+    expect(e2Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
+    expect(e4Inner.style.background).toContain('rgba(224, 90, 79, 0.55)')
+
+    const arrowsSvg = container.querySelector('#game-board-board > svg')!
+    const arrowPath = arrowsSvg.querySelector('path')
+    const arrowPolygon = arrowsSvg.querySelector('marker polygon')
+    expect(arrowPath).toHaveAttribute('stroke', '#e05a4f')
+    expect(arrowPolygon).toHaveAttribute('fill', '#e05a4f')
+  })
+
+  it('draws a user arrow on right-click drag without calling onMove and keeps programmatic arrows on left-click', async () => {
+    const user = userEvent.setup()
+    const { container, onMove } = renderBoard({
+      arrows: [{ from: 'g1', to: 'f3', color: '#5c9a42' }],
+    })
+
+    const arrowsSvg = container.querySelector('#game-board-board > svg')!
+    expect(arrowsSvg.querySelectorAll('path')).toHaveLength(1)
+
+    act(() => {
+      fireEvent.mouseDown(getSquare(container, 'e2'), { button: 2 })
+    })
+    act(() => {
+      fireEvent.mouseUp(getSquare(container, 'e4'), { button: 2 })
+    })
+
+    expect(onMove).not.toHaveBeenCalled()
+    expect(arrowsSvg.querySelectorAll('path')).toHaveLength(2)
+
+    await user.click(getSquare(container, 'd2'))
+    expect(arrowsSvg.querySelectorAll('path')).toHaveLength(1)
+    expect(arrowsSvg.querySelector('path')).toHaveAttribute('stroke', '#5c9a42')
   })
 
   it('positions squareBadge accurately for white and black orientation', () => {

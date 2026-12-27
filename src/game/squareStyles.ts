@@ -5,6 +5,7 @@ export type SquareStylesArgs = {
   targets: string[]
   captureTargets?: string[]
   lastMove: { from: string; to: string } | null
+  lastMoveColor?: string
   checkSquare: string | null
   hintSquare?: string | null
   highlightColor: string
@@ -22,16 +23,18 @@ export function squareStyles({
   targets,
   captureTargets = [],
   lastMove,
+  lastMoveColor,
   checkSquare,
   hintSquare = null,
   highlightColor,
   showDots,
 }: SquareStylesArgs): Record<string, CSSProperties> {
   const styles: Record<string, CSSProperties> = {}
+  const moveBg = lastMoveColor ?? highlightColor
 
   if (lastMove) {
-    styles[lastMove.from] = { background: highlightColor }
-    styles[lastMove.to] = { background: highlightColor }
+    styles[lastMove.from] = { background: moveBg }
+    styles[lastMove.to] = { background: moveBg }
   }
 
   if (checkSquare) {
