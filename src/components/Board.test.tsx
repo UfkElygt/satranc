@@ -18,6 +18,8 @@ function renderBoard(props: Partial<BoardProps> = {}) {
         onMove={onMove}
         lastMove={props.lastMove}
         arrows={props.arrows}
+        squareBadge={props.squareBadge}
+        animateMoves={props.animateMoves}
       />
     </SettingsProvider>,
   )
@@ -259,6 +261,74 @@ describe('Board', () => {
     expect(h5Inner.style.background).toContain('rgba(255, 255, 51, 0.5)')
     expect(e8Inner.style.background).toBeTruthy()
     expect(container.querySelector('svg marker')).not.toBeNull()
+  })
+
+  it('positions squareBadge accurately for white and black orientation', () => {
+    const e4Blunder = {
+      square: 'e4',
+      symbol: '??',
+      label: 'Büyük hata',
+      tone: 'blunder' as const,
+    }
+    const h8Best = {
+      square: 'h8',
+      symbol: '!!',
+      label: 'En iyi',
+      tone: 'best' as const,
+    }
+
+    const whiteE4 = renderBoard({
+      orientation: 'white',
+      squareBadge: e4Blunder,
+    })
+    const badgeW = screen.getByTestId('square-badge')
+    expect(badgeW).toHaveAttribute('data-square', 'e4')
+    expect(badgeW).toHaveAttribute('aria-label', 'Büyük hata')
+    expect(badgeW).toHaveTextContent('??')
+    expect(badgeW.parentElement).toHaveStyle({ left: '50%', top: '50%' })
+    whiteE4.unmount()
+
+    const blackE4 = renderBoard({
+      orientation: 'black',
+      squareBadge: e4Blunder,
+    })
+    const badgeB = screen.getByTestId('square-badge')
+    expect(badgeB).toHaveAttribute('data-square', 'e4')
+    expect(badgeB).toHaveTextContent('??')
+    expect(badgeB.parentElement).toHaveStyle({ left: '37.5%', top: '37.5%' })
+    blackE4.unmount()
+
+    const whiteH8 = renderBoard({
+      orientation: 'white',
+      squareBadge: h8Best,
+    })
+    expect(screen.getByTestId('square-badge').parentElement).toHaveStyle({
+      left: '87.5%',
+      top: '0%',
+    })
+    whiteH8.unmount()
+
+    const blackH8 = renderBoard({
+      orientation: 'black',
+      squareBadge: h8Best,
+    })
+    expect(screen.getByTestId('square-badge').parentElement).toHaveStyle({
+      left: '0%',
+      top: '87.5%',
+    })
+    blackH8.unmount()
+
+    const invalid = renderBoard({
+      orientation: 'white',
+      squareBadge: {
+        square: 'z9',
+        symbol: '?',
+        label: 'Hata',
+        tone: 'mistake',
+      },
+    })
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+    invalid.unmount()
   })
 })
 

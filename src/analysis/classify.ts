@@ -2,6 +2,8 @@ import type { EngineMove, EvalScore } from '../engine/engine'
 
 export type MoveLabel = 'En iyi' | 'İyi' | 'Hatalı' | 'Hata' | 'Büyük hata'
 
+export type BadgeTone = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
+
 export const MOVE_LABELS: readonly MoveLabel[] = [
   'En iyi',
   'İyi',
@@ -9,6 +11,25 @@ export const MOVE_LABELS: readonly MoveLabel[] = [
   'Hata',
   'Büyük hata',
 ]
+
+/** Maps a Turkish move classification label to its chess badge symbol and flat color tone. */
+export function moveLabelBadge(label: MoveLabel): {
+  symbol: string
+  tone: BadgeTone
+} {
+  switch (label) {
+    case 'En iyi':
+      return { symbol: '!!', tone: 'best' }
+    case 'İyi':
+      return { symbol: '!', tone: 'good' }
+    case 'Hatalı':
+      return { symbol: '?!', tone: 'inaccuracy' }
+    case 'Hata':
+      return { symbol: '?', tone: 'mistake' }
+    case 'Büyük hata':
+      return { symbol: '??', tone: 'blunder' }
+  }
+}
 
 /** Returns true when a move label warrants showing a better alternative. */
 export function isSuboptimalLabel(label: MoveLabel): boolean {

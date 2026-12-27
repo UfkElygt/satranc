@@ -16,9 +16,10 @@ import {
 import {
   isSuboptimalLabel,
   MOVE_LABELS,
+  moveLabelBadge,
   type MoveLabel,
 } from '../analysis/classify'
-import { Board } from '../components/Board'
+import { Board, type SquareBadge } from '../components/Board'
 import { EvalBar } from '../components/EvalBar'
 import { Engine, type EngineMove, type EvalScore } from '../engine/engine'
 import type { BotLevel } from '../engine/levels'
@@ -51,18 +52,7 @@ type RunState = {
 const ZERO_SCORE: EvalScore = { type: 'cp', value: 0 }
 
 function labelBadgeModifier(label: MoveLabel): string {
-  switch (label) {
-    case 'En iyi':
-      return 'move-badge--best'
-    case 'İyi':
-      return 'move-badge--good'
-    case 'Hatalı':
-      return 'move-badge--inaccuracy'
-    case 'Hata':
-      return 'move-badge--mistake'
-    case 'Büyük hata':
-      return 'move-badge--blunder'
-  }
+  return `move-badge--${moveLabelBadge(label).tone}`
 }
 
 function isDifferentMove(a: EngineMove, b: EngineMove): boolean {
@@ -375,6 +365,17 @@ export function AnalysisPage({
     return [[bestMove.from, bestMove.to]]
   }, [selectedAnalyzedPly, showBefore, showBetterMove])
 
+  const currentSquareBadge = useMemo<SquareBadge | null>(() => {
+    if (!selectedAnalyzedPly || showBefore) {
+      return null
+    }
+    return {
+      square: selectedAnalyzedPly.played.to,
+      ...moveLabelBadge(selectedAnalyzedPly.label),
+      label: selectedAnalyzedPly.label,
+    }
+  }, [selectedAnalyzedPly, showBefore])
+
   const movePairs = useMemo(() => {
     if (!currentAnalysis) {
       return []
@@ -433,6 +434,7 @@ export function AnalysisPage({
             onMove={onMoveNever}
             lastMove={currentLastMove}
             arrows={currentArrows}
+            squareBadge={currentSquareBadge}
           />
         </div>
       </main>
@@ -479,6 +481,7 @@ export function AnalysisPage({
                     <span
                       className={`move-badge ${labelBadgeModifier(selectedAnalyzedPly.label)}`}
                     >
+                      {moveLabelBadge(selectedAnalyzedPly.label).symbol}{' '}
                       {selectedAnalyzedPly.label}
                     </span>
                   </div>
@@ -591,6 +594,7 @@ export function AnalysisPage({
                       <span
                         className={`move-badge ${labelBadgeModifier(pair.white.label)}`}
                       >
+                        {moveLabelBadge(pair.white.label).symbol}{' '}
                         {pair.white.label}
                       </span>
                     </button>
@@ -613,6 +617,7 @@ export function AnalysisPage({
                         <span
                           className={`move-badge ${labelBadgeModifier(blackPly.label)}`}
                         >
+                          {moveLabelBadge(blackPly.label).symbol}{' '}
                           {blackPly.label}
                         </span>
                       </button>

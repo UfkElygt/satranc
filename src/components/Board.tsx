@@ -7,11 +7,19 @@ import {
   type PieceHandlerArgs,
   type SquareHandlerArgs,
 } from 'react-chessboard'
+import type { BadgeTone } from '../analysis/classify'
 import { squareStyles } from '../game/squareStyles'
 import { useSettings } from '../settings/SettingsContext'
 import { PromotionPicker, type PromotionPiece } from './PromotionPicker'
 
 export type { PromotionPiece }
+
+export type SquareBadge = {
+  square: string
+  symbol: string
+  label: string
+  tone: BadgeTone
+}
 
 export type BoardMove = {
   from: string
@@ -28,6 +36,8 @@ export type BoardProps = {
   lastMove?: { from: string; to: string } | null
   hintSquare?: string | null
   arrows?: [string, string][]
+  squareBadge?: SquareBadge | null
+  animateMoves?: boolean
 }
 
 type SelectionState = {
@@ -43,6 +53,22 @@ type PendingPromotionState = {
 }
 
 const ARROW_COLOR = '#ffaa00'
+const DEFAULT_ANIMATE_MOVES = import.meta.env.MODE !== 'test'
+const SQUARE_RE = /^[a-h][1-8]$/
+
+function squareToGridCoords(
+  square: string,
+  orientation: 'white' | 'black',
+): { col: number; row: number } | null {
+  if (!SQUARE_RE.test(square)) {
+    return null
+  }
+  const file = square.charCodeAt(0) - 97
+  const rank = Number(square[1]) - 1
+  return orientation === 'white'
+    ? { col: file, row: 7 - rank }
+    : { col: 7 - file, row: rank }
+}
 
 function loadChess(fen: string): Chess {
   try {
@@ -65,6 +91,8 @@ export function Board({
   lastMove = null,
   hintSquare = null,
   arrows,
+  squareBadge = null,
+  animateMoves = DEFAULT_ANIMATE_MOVES,
 }: BoardProps) {
   const { settings, theme, highlightColor } = useSettings()
   const [selection, setSelection] = useState<SelectionState | null>(null)
@@ -267,6 +295,10 @@ export function Board({
     setPendingPromotion(null)
   }, [])
 
+  const badgeCoords = squareBadge
+    ? squareToGridCoords(squareBadge.square, orientation)
+    : null
+
   return (
     <div className="board-wrapper">
       <Chessboard
@@ -276,7 +308,8 @@ export function Board({
           boardOrientation: orientation,
           allowDragging: movable && !activePromotion,
           allowDrawingArrows: false,
-          showAnimations: false,
+          showAnimations: animateMoves,
+          animationDurationInMs: 200,
           showNotation: settings.showCoordinates,
           lightSquareStyle: { backgroundColor: theme.light },
           darkSquareStyle: { backgroundColor: theme.dark },
@@ -289,6 +322,24 @@ export function Board({
           onSquareClick: handleSquareClick,
         }}
       />
+      {squareBadge && badgeCoords ? (
+        <div
+          className="board-badge-slot"
+          style={{
+            left: `${badgeCoords.col * 12.5}%`,
+            top: `${badgeCoords.row * 12.5}%`,
+          }}
+        >
+          <span
+            data-testid="square-badge"
+            data-square={squareBadge.square}
+            aria-label={squareBadge.label}
+            className={`board-square-badge board-square-badge--${squareBadge.tone}`}
+          >
+            {squareBadge.symbol}
+          </span>
+        </div>
+      ) : null}
       {activePromotion ? (
         <PromotionPicker
           color={activePromotion.color}

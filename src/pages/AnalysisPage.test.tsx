@@ -531,4 +531,56 @@ describe('AnalysisPage', () => {
     expect(evalBar).toHaveTextContent('-0.6')
     expect(container.querySelector('svg marker')).toBeNull()
   })
+
+  it('shows on-board square badge for analyzed plies, hides it on ply 0 and when viewing fenBefore', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+
+    // Navigate to ply 0 -> no square badge
+    await user.click(screen.getByRole('button', { name: 'İlk' }))
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Select ply 3 (2. g4: Büyük hata) -> ?? badge on g4, symbol also in detail and move list
+    const g4Btn = screen.getByRole('button', { name: /g4/ })
+    expect(g4Btn).toHaveTextContent('??')
+    await user.click(g4Btn)
+
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('??')
+    expect(detail).toHaveTextContent('Büyük hata')
+
+    const g4Badge = screen.getByTestId('square-badge')
+    expect(g4Badge).toHaveAttribute('data-square', 'g4')
+    expect(g4Badge).toHaveAttribute('aria-label', 'Büyük hata')
+    expect(g4Badge).toHaveTextContent('??')
+
+    // Toggle "Hamle öncesini göster" ON -> hides square badge
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Hamle öncesini göster',
+    })
+    await user.click(toggleBtn)
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Toggle back OFF -> reappears on g4
+    await user.click(toggleBtn)
+    expect(screen.getByTestId('square-badge')).toHaveAttribute(
+      'data-square',
+      'g4',
+    )
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('??')
+
+    // Step to ply 4 (2... Qh4#: En iyi) -> !! badge on h4
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    const h4Badge = screen.getByTestId('square-badge')
+    expect(h4Badge).toHaveAttribute('data-square', 'h4')
+    expect(h4Badge).toHaveAttribute('aria-label', 'En iyi')
+    expect(h4Badge).toHaveTextContent('!!')
+  })
 })
