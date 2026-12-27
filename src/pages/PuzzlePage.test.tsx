@@ -567,4 +567,65 @@ describe('PuzzlePage', () => {
     ).toBeNull()
     expect(screen.getByText('Çözüm gösterildi.')).toBeInTheDocument()
   })
+
+  it('shows ?? badge on wrong move destination, !! on correct/solving moves, and clears appropriately', () => {
+    vi.useFakeTimers()
+    const { container } = renderPuzzlePage({
+      puzzles: [BLACK_MATE_IN_2, WHITE_MATE_IN_1],
+      replyDelayMs: 400,
+    })
+
+    // Initially no badge
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Wrong move b4 -> a3 shows ?? badge on a3
+    fireEvent.click(getSquare(container, 'b4'))
+    fireEvent.click(getSquare(container, 'a3'))
+    const wrongBadge = screen.getByTestId('square-badge')
+    expect(wrongBadge).toHaveAttribute('data-square', 'a3')
+    expect(wrongBadge).toHaveAttribute('aria-label', 'Yanlış hamle')
+    expect(wrongBadge).toHaveTextContent('??')
+
+    // Hint clears badge
+    fireEvent.click(screen.getByRole('button', { name: 'İpucu' }))
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Correct non-final move c7 -> c1 shows !! badge on c1 until opponent replies
+    fireEvent.click(getSquare(container, 'c7'))
+    fireEvent.click(getSquare(container, 'c1'))
+    const correctBadge = screen.getByTestId('square-badge')
+    expect(correctBadge).toHaveAttribute('data-square', 'c1')
+    expect(correctBadge).toHaveAttribute('aria-label', 'Doğru hamle')
+    expect(correctBadge).toHaveTextContent('!!')
+
+    // Opponent reply f2 -> f1 lands after 400ms and clears the badge
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Final solving move c1 -> f1 shows !! badge on f1 and keeps it visible
+    fireEvent.click(getSquare(container, 'c1'))
+    fireEvent.click(getSquare(container, 'f1'))
+    const solvedBadge = screen.getByTestId('square-badge')
+    expect(solvedBadge).toHaveAttribute('data-square', 'f1')
+    expect(solvedBadge).toHaveAttribute('aria-label', 'Doğru hamle')
+    expect(solvedBadge).toHaveTextContent('!!')
+
+    // Next puzzle clears the badge
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Wrong move on next puzzle, then 'Çözümü göster' clears the badge
+    fireEvent.click(getSquare(container, 'b1'))
+    fireEvent.click(getSquare(container, 'b2'))
+    expect(screen.getByTestId('square-badge')).toHaveAttribute(
+      'data-square',
+      'b2',
+    )
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('??')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+  })
 })

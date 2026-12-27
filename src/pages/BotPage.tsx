@@ -70,8 +70,10 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
     BOT_LEVELS[0].id,
   )
   const [selectedColor, setSelectedColor] = useState<ColorChoice>('w')
+  const [gameKey, setGameKey] = useState<number>(0)
 
   const handleNewGame = useCallback(() => {
+    setGameKey((prev) => prev + 1)
     newGame({ color: selectedColor, levelId: selectedLevelId })
   }, [newGame, selectedColor, selectedLevelId])
 
@@ -99,6 +101,7 @@ export function BotPage({ engine, onAnalyze }: BotPageProps) {
     <>
       <main className="board-area" aria-label="Satranç tahtası">
         <Board
+          boardKey={gameKey}
           fen={fen}
           orientation={playerColor === 'b' ? 'black' : 'white'}
           canMove={canMove}

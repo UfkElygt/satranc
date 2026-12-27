@@ -3,10 +3,11 @@ import {
   classifyMove,
   isSuboptimalLabel,
   MOVE_LABELS,
+  moveLabelBadge,
   scoreToWhiteWinProb,
 } from './classify'
 
-describe('MOVE_LABELS and isSuboptimalLabel', () => {
+describe('MOVE_LABELS, isSuboptimalLabel, and moveLabelBadge', () => {
   it('exposes the 5 Turkish labels in order', () => {
     expect(MOVE_LABELS).toEqual([
       'En iyi',
@@ -23,6 +24,20 @@ describe('MOVE_LABELS and isSuboptimalLabel', () => {
     expect(isSuboptimalLabel('Hatalı')).toBe(true)
     expect(isSuboptimalLabel('Hata')).toBe(true)
     expect(isSuboptimalLabel('Büyük hata')).toBe(true)
+  })
+
+  it('maps each Turkish move label to its chess badge symbol and flat tone', () => {
+    expect(moveLabelBadge('En iyi')).toEqual({ symbol: '!!', tone: 'best' })
+    expect(moveLabelBadge('İyi')).toEqual({ symbol: '!', tone: 'good' })
+    expect(moveLabelBadge('Hatalı')).toEqual({
+      symbol: '?!',
+      tone: 'inaccuracy',
+    })
+    expect(moveLabelBadge('Hata')).toEqual({ symbol: '?', tone: 'mistake' })
+    expect(moveLabelBadge('Büyük hata')).toEqual({
+      symbol: '??',
+      tone: 'blunder',
+    })
   })
 })
 

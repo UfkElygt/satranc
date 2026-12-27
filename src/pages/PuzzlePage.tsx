@@ -1,6 +1,6 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Board, type BoardMove } from '../components/Board'
+import { Board, type BoardMove, type SquareBadge } from '../components/Board'
 import { loadPuzzles } from '../puzzles/loadPuzzles'
 import {
   DEFAULT_PROGRESS,
@@ -99,6 +99,7 @@ export function PuzzlePage({
   const [showingSolution, setShowingSolution] = useState<boolean>(false)
   const [ended, setEnded] = useState<boolean>(false)
   const [lastDelta, setLastDelta] = useState<number | null>(null)
+  const [moveBadge, setMoveBadge] = useState<SquareBadge | null>(null)
 
   const outcomeAppliedRef = useRef<boolean>(false)
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
@@ -152,6 +153,7 @@ export function PuzzlePage({
       setShowingSolution(false)
       setEnded(false)
       setLastDelta(null)
+      setMoveBadge(null)
       outcomeAppliedRef.current = false
     },
     [clearTimers, random],
@@ -238,11 +240,23 @@ export function PuzzlePage({
       if (res.result === 'wrong') {
         setSession(res.session)
         setFeedback('wrong')
+        setMoveBadge({
+          square: move.to,
+          symbol: '??',
+          label: 'Yanlış hamle',
+          tone: 'blunder',
+        })
         return false
       }
 
       setHintLevel(0)
       setSession(res.session)
+      setMoveBadge({
+        square: move.to,
+        symbol: '!!',
+        label: 'Doğru hamle',
+        tone: 'best',
+      })
 
       if (res.result === 'solved') {
         setFeedback('solved')
@@ -264,6 +278,9 @@ export function PuzzlePage({
         const replied = opponentReply(pendingSession)
         setSession(replied)
         setReplyPending(false)
+        if (replied.status !== 'solved') {
+          setMoveBadge(null)
+        }
         if (replied.status === 'solved') {
           setFeedback('solved')
           setEnded(true)
@@ -280,6 +297,7 @@ export function PuzzlePage({
 
   const handleHint = useCallback(() => {
     if (!canInteract || !session) return
+    setMoveBadge(null)
     setUsedHint(true)
     setHintLevel((prev) => (prev === 0 ? 1 : 2))
   }, [canInteract, session])
@@ -287,6 +305,7 @@ export function PuzzlePage({
   const handleShowSolution = useCallback(() => {
     if (!canInteract || !session) return
     clearTimers()
+    setMoveBadge(null)
     setFeedback('idle')
     setHintLevel(0)
     setUsedHint(true)
@@ -412,6 +431,7 @@ export function PuzzlePage({
       <main className="board-area" aria-label="Satranç tahtası">
         <Board
           id="puzzle-board"
+          boardKey={session?.puzzle.id ?? ''}
           fen={session ? session.fen : DEFAULT_POSITION}
           orientation={session?.playerColor === 'b' ? 'black' : 'white'}
           canMove={session ? canMove : neverMove}
@@ -419,6 +439,7 @@ export function PuzzlePage({
           lastMove={session ? session.lastMove : null}
           hintSquare={activeHintSquare}
           arrows={arrows}
+          squareBadge={moveBadge}
         />
       </main>
       <aside className="right-panel puzzle-panel" aria-label="Bulmacalar">

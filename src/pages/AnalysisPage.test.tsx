@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { Chess } from 'chess.js'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChessComGame } from '../analysis/chessCom'
 import type { Engine, PositionEvaluation } from '../engine/engine'
 import { SettingsProvider } from '../settings/SettingsContext'
 import { AnalysisPage, type AnalysisGameInput } from './AnalysisPage'
@@ -118,10 +119,15 @@ function createMapEngine(evals: Map<string, PositionEvaluation>) {
 function renderAnalysisPage(props: {
   game?: AnalysisGameInput | null
   engine?: Engine
+  fetchChessCom?: (username: string) => Promise<ChessComGame[]>
 } = {}) {
   return render(
     <SettingsProvider>
-      <AnalysisPage game={props.game} engine={props.engine} />
+      <AnalysisPage
+        game={props.game}
+        engine={props.engine}
+        fetchChessCom={props.fetchChessCom}
+      />
     </SettingsProvider>,
   )
 }
@@ -530,5 +536,284 @@ describe('AnalysisPage', () => {
     ).toHaveAttribute('aria-pressed', 'false')
     expect(evalBar).toHaveTextContent('-0.6')
     expect(container.querySelector('svg marker')).toBeNull()
+  })
+
+  it('shows on-board square badge for analyzed plies, hides it on ply 0 and when viewing fenBefore', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+    renderAnalysisPage({
+      game: { id: 1, sans: ['f3', 'e5', 'g4', 'Qh4#'], orientation: 'white' },
+      engine: fake.engine,
+    })
+
+    await screen.findByRole('table', { name: 'Hamle özeti' })
+
+    // Navigate to ply 0 -> no square badge
+    await user.click(screen.getByRole('button', { name: 'İlk' }))
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Select ply 3 (2. g4: Büyük hata) -> ?? badge on g4, symbol also in detail and move list
+    const g4Btn = screen.getByRole('button', { name: /g4/ })
+    expect(g4Btn).toHaveTextContent('??')
+    await user.click(g4Btn)
+
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('??')
+    expect(detail).toHaveTextContent('Büyük hata')
+
+    const g4Badge = screen.getByTestId('square-badge')
+    expect(g4Badge).toHaveAttribute('data-square', 'g4')
+    expect(g4Badge).toHaveAttribute('aria-label', 'Büyük hata')
+    expect(g4Badge).toHaveTextContent('??')
+
+    // Toggle "Hamle öncesini göster" ON -> hides square badge
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Hamle öncesini göster',
+    })
+    await user.click(toggleBtn)
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+
+    // Toggle back OFF -> reappears on g4
+    await user.click(toggleBtn)
+    expect(screen.getByTestId('square-badge')).toHaveAttribute(
+      'data-square',
+      'g4',
+    )
+    expect(screen.getByTestId('square-badge')).toHaveTextContent('??')
+
+    // Step to ply 4 (2... Qh4#: En iyi) -> !! badge on h4
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    const h4Badge = screen.getByTestId('square-badge')
+    expect(h4Badge).toHaveAttribute('data-square', 'h4')
+    expect(h4Badge).toHaveAttribute('aria-label', 'En iyi')
+    expect(h4Badge).toHaveTextContent('!!')
+  })
+
+  it('fetches Chess.com games by username and analyzes clicked game in player orientation', async () => {
+    const user = userEvent.setup()
+    const evals = createFoolsMateEvaluations()
+    const fake = createMapEngine(evals)
+
+    let resolveFetch: ((games: ChessComGame[]) => void) | null = null
+    const fetchChessCom = vi.fn(
+      () =>
+        new Promise<ChessComGame[]>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+
+    const { container } = renderAnalysisPage({
+      engine: fake.engine,
+      fetchChessCom,
+    })
+
+    const usernameInput = screen.getByRole('textbox', {
+      name: 'Chess.com kullanıcı adı',
+    })
+    const submitBtn = screen.getByRole('button', { name: 'Oyunları getir' })
+
+    await user.type(usernameInput, 'hikaru')
+    await user.click(submitBtn)
+
+    expect(fetchChessCom).toHaveBeenCalledWith('hikaru')
+    expect(screen.getByText('Oyunlar getiriliyor…')).toBeInTheDocument()
+    expect(submitBtn).toBeDisabled()
+
+    await act(async () => {
+      resolveFetch?.([
+        {
+          id: 'game-1',
+          url: 'https://www.chess.com/game/live/1',
+          pgn: '1. f3 e5 2. g4 Qh4#',
+          endTime: 1700000000,
+          timeClass: 'blitz',
+          white: { username: 'Opponent1', rating: 2700, result: 'checkmated' },
+          black: { username: 'hikaru', rating: 2850, result: 'win' },
+          playerColor: 'b',
+          opponent: 'magnuscarlsen',
+          opponentRating: 2850,
+          outcome: 'win',
+        },
+        {
+          id: 'game-2',
+          url: 'https://www.chess.com/game/daily/2',
+          pgn: '1. e4 e5',
+          endTime: 1699999000,
+          timeClass: 'daily',
+          white: { username: 'hikaru', rating: 2800, result: 'agreed' },
+          black: { username: 'anon', rating: 0, result: 'agreed' },
+          playerColor: 'w',
+          opponent: 'anon',
+          opponentRating: 0,
+          outcome: 'draw',
+        },
+      ])
+    })
+
+    expect(submitBtn).not.toBeDisabled()
+    expect(screen.queryByText('Oyunlar getiriliyor…')).not.toBeInTheDocument()
+
+    const list = screen.getByRole('list', { name: 'Chess.com oyunları' })
+    const gameButtons = within(list).getAllByRole('button')
+    expect(gameButtons).toHaveLength(2)
+
+    expect(gameButtons[0]).toHaveTextContent('magnuscarlsen (2850)')
+    expect(gameButtons[0]).toHaveTextContent('Kazandın')
+    expect(gameButtons[0]).toHaveTextContent('Siyah')
+    expect(gameButtons[0]).toHaveTextContent('Blitz')
+
+    expect(gameButtons[1]).toHaveTextContent('anon')
+    expect(gameButtons[1]).not.toHaveTextContent('(0)')
+    expect(gameButtons[1]).toHaveTextContent('Berabere')
+    expect(gameButtons[1]).toHaveTextContent('Beyaz')
+    expect(gameButtons[1]).toHaveTextContent('Günlük')
+
+    // Trigger invalid PGN error first to verify clicking a Chess.com game clears it
+    await user.click(screen.getByRole('button', { name: 'PGN analiz et' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Geçersiz PGN.')
+
+    // Click Black game -> switches orientation to black, clears PGN error, runs analysis
+    await user.click(gameButtons[0])
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'h1',
+    )
+    expect(
+      await screen.findByRole('table', { name: 'Hamle özeti' }),
+    ).toBeInTheDocument()
+
+    const detail = screen.getByTestId('analysis-detail')
+    expect(detail).toHaveTextContent('1. f3')
+    expect(screen.getByRole('button', { name: /Qh4#/ })).toBeInTheDocument()
+
+    // ArrowRight/ArrowLeft while focused in Chess.com input does NOT step the board
+    usernameInput.focus()
+    fireEvent.keyDown(usernameInput, { key: 'ArrowRight' })
+    expect(detail).toHaveTextContent('1. f3')
+  })
+
+  it('shows Turkish errors and empty state for Chess.com lookup', async () => {
+    const user = userEvent.setup()
+    const fake = createQueuedEvalEngine()
+    const fetchChessCom = vi
+      .fn<(username: string) => Promise<ChessComGame[]>>()
+      .mockRejectedValueOnce(new Error('Kullanıcı bulunamadı.'))
+      .mockRejectedValueOnce('network failure')
+      .mockResolvedValueOnce([])
+
+    renderAnalysisPage({ engine: fake.engine, fetchChessCom })
+
+    const usernameInput = screen.getByRole('textbox', {
+      name: 'Chess.com kullanıcı adı',
+    })
+    const submitBtn = screen.getByRole('button', { name: 'Oyunları getir' })
+
+    await user.type(usernameInput, 'nonexistentuser')
+    await user.click(submitBtn)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Kullanıcı bulunamadı.',
+    )
+
+    await user.click(submitBtn)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chess.com oyunları alınamadı.',
+    )
+
+    await user.click(submitBtn)
+    expect(
+      await screen.findByText('Analiz edilebilir oyun bulunamadı.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('list', { name: 'Chess.com oyunları' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ignores stale Chess.com fetch responses when a newer search is submitted', async () => {
+    const user = userEvent.setup()
+    const fake = createQueuedEvalEngine()
+
+    let resolveFirst: ((games: ChessComGame[]) => void) | null = null
+    let resolveSecond: ((games: ChessComGame[]) => void) | null = null
+    const fetchChessCom = vi
+      .fn<(username: string) => Promise<ChessComGame[]>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<ChessComGame[]>((resolve) => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<ChessComGame[]>((resolve) => {
+            resolveSecond = resolve
+          }),
+      )
+
+    renderAnalysisPage({ engine: fake.engine, fetchChessCom })
+
+    const usernameInput = screen.getByRole('textbox', {
+      name: 'Chess.com kullanıcı adı',
+    })
+    const submitBtn = screen.getByRole('button', { name: 'Oyunları getir' })
+
+    await user.type(usernameInput, 'first')
+    fireEvent.submit(submitBtn.closest('form')!)
+
+    await user.clear(usernameInput)
+    await user.type(usernameInput, 'second')
+    fireEvent.submit(submitBtn.closest('form')!)
+
+    await act(async () => {
+      resolveSecond?.([
+        {
+          id: 'second-game',
+          url: '',
+          pgn: '1. e4 e5',
+          endTime: 1700000000,
+          timeClass: 'rapid',
+          white: { username: 'second', rating: 1500, result: 'loss' },
+          black: { username: 'NewOpponent', rating: 1600, result: 'win' },
+          playerColor: 'w',
+          opponent: 'NewOpponent',
+          opponentRating: 1600,
+          outcome: 'loss',
+        },
+      ])
+    })
+
+    const list = await screen.findByRole('list', {
+      name: 'Chess.com oyunları',
+    })
+    expect(within(list).getByText(/NewOpponent \(1600\)/)).toBeInTheDocument()
+    expect(within(list).getByText(/Kaybettin/)).toBeInTheDocument()
+    expect(within(list).getByText(/Rapid/)).toBeInTheDocument()
+
+    await act(async () => {
+      resolveFirst?.([
+        {
+          id: 'stale-game',
+          url: '',
+          pgn: '1. d4 d5',
+          endTime: 1690000000,
+          timeClass: 'bullet',
+          white: { username: 'first', rating: 1200, result: 'win' },
+          black: { username: 'StaleOpponent', rating: 1200, result: 'loss' },
+          playerColor: 'w',
+          opponent: 'StaleOpponent',
+          opponentRating: 1200,
+          outcome: 'win',
+        },
+      ])
+    })
+
+    expect(
+      within(list).queryByText(/StaleOpponent/),
+    ).not.toBeInTheDocument()
+    expect(within(list).getByText(/NewOpponent \(1600\)/)).toBeInTheDocument()
   })
 })

@@ -12,12 +12,15 @@ function renderBoard(props: Partial<BoardProps> = {}) {
   const view = render(
     <SettingsProvider>
       <Board
+        boardKey={props.boardKey}
         fen={props.fen ?? DEFAULT_POSITION}
         orientation={props.orientation ?? 'white'}
         canMove={canMove}
         onMove={onMove}
         lastMove={props.lastMove}
         arrows={props.arrows}
+        squareBadge={props.squareBadge}
+        animateMoves={props.animateMoves}
       />
     </SettingsProvider>,
   )
@@ -259,6 +262,174 @@ describe('Board', () => {
     expect(h5Inner.style.background).toContain('rgba(255, 255, 51, 0.5)')
     expect(e8Inner.style.background).toBeTruthy()
     expect(container.querySelector('svg marker')).not.toBeNull()
+  })
+
+  it('positions squareBadge accurately for white and black orientation', () => {
+    const e4Blunder = {
+      square: 'e4',
+      symbol: '??',
+      label: 'Büyük hata',
+      tone: 'blunder' as const,
+    }
+    const h8Best = {
+      square: 'h8',
+      symbol: '!!',
+      label: 'En iyi',
+      tone: 'best' as const,
+    }
+
+    const whiteE4 = renderBoard({
+      orientation: 'white',
+      squareBadge: e4Blunder,
+    })
+    const badgeW = screen.getByTestId('square-badge')
+    expect(badgeW).toHaveAttribute('data-square', 'e4')
+    expect(badgeW).toHaveAttribute('aria-label', 'Büyük hata')
+    expect(badgeW).toHaveTextContent('??')
+    expect(badgeW.parentElement).toHaveStyle({ left: '50%', top: '50%' })
+    whiteE4.unmount()
+
+    const blackE4 = renderBoard({
+      orientation: 'black',
+      squareBadge: e4Blunder,
+    })
+    const badgeB = screen.getByTestId('square-badge')
+    expect(badgeB).toHaveAttribute('data-square', 'e4')
+    expect(badgeB).toHaveTextContent('??')
+    expect(badgeB.parentElement).toHaveStyle({ left: '37.5%', top: '37.5%' })
+    blackE4.unmount()
+
+    const whiteH8 = renderBoard({
+      orientation: 'white',
+      squareBadge: h8Best,
+    })
+    expect(screen.getByTestId('square-badge').parentElement).toHaveStyle({
+      left: '87.5%',
+      top: '0%',
+    })
+    whiteH8.unmount()
+
+    const blackH8 = renderBoard({
+      orientation: 'black',
+      squareBadge: h8Best,
+    })
+    expect(screen.getByTestId('square-badge').parentElement).toHaveStyle({
+      left: '0%',
+      top: '87.5%',
+    })
+    blackH8.unmount()
+
+    const invalid = renderBoard({
+      orientation: 'white',
+      squareBadge: {
+        square: 'z9',
+        symbol: '?',
+        label: 'Hata',
+        tone: 'mistake',
+      },
+    })
+    expect(screen.queryByTestId('square-badge')).toBeNull()
+    invalid.unmount()
+  })
+
+  it('remounts Chessboard cleanly on orientation or boardKey change while preserving instance across moves', () => {
+    const afterE4Fen =
+      'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+    const onMove = vi.fn(() => true)
+    const canMove = () => true
+
+    const { container, rerender } = render(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={DEFAULT_POSITION}
+          orientation="white"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+
+    const boardEl1 = container.querySelector('#game-board-board')
+    expect(boardEl1).not.toBeNull()
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'a8',
+    )
+
+    // Same orientation and boardKey -> same Chessboard instance (moves animate smoothly)
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={afterE4Fen}
+          orientation="white"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    expect(container.querySelector('#game-board-board')).toBe(boardEl1)
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+
+    // Orientation flip -> remounts Chessboard with new orientation and position
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={1}
+          fen={afterE4Fen}
+          orientation="black"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    const boardEl2 = container.querySelector('#game-board-board')
+    expect(boardEl2).not.toBeNull()
+    expect(boardEl2).not.toBe(boardEl1)
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'h1',
+    )
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+
+    // boardKey change -> remounts Chessboard cleanly with reset position
+    rerender(
+      <SettingsProvider>
+        <Board
+          boardKey={2}
+          fen={DEFAULT_POSITION}
+          orientation="black"
+          canMove={canMove}
+          onMove={onMove}
+        />
+      </SettingsProvider>,
+    )
+    const boardEl3 = container.querySelector('#game-board-board')
+    expect(boardEl3).not.toBeNull()
+    expect(boardEl3).not.toBe(boardEl2)
+    expect(container.querySelector('[data-square]')).toHaveAttribute(
+      'data-square',
+      'h1',
+    )
+    expect(
+      getSquare(container, 'e2').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+    expect(
+      getSquare(container, 'e4').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
   })
 })
 
