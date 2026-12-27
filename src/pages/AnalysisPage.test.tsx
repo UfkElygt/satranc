@@ -220,12 +220,12 @@ describe('AnalysisPage', () => {
     const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
     const detail = screen.getByTestId('analysis-detail')
 
-    // Default ply 1 (1. f3): scoreAfter -60 -> -0.6, green bestMoveAfter arrow e7->e5, inaccuracy square tint
+    // Default ply 1 (1. f3): scoreAfter -60 -> -0.6, mover's green bestMove arrow e2->e4, inaccuracy square tint
     expect(detail).toHaveTextContent('1. f3')
     expect(evalBar).toHaveTextContent('-0.6')
     const ply1ArrowMarker = container.querySelector('#analysis-board-board > svg marker')
     expect(ply1ArrowMarker).not.toBeNull()
-    expect(ply1ArrowMarker?.getAttribute('id')).toContain('e7-e5')
+    expect(ply1ArrowMarker?.getAttribute('id')).toContain('e2-e4')
     expect(
       container.querySelector('#analysis-board-board > svg path'),
     ).toHaveAttribute('stroke', '#5c9a42')
@@ -251,7 +251,7 @@ describe('AnalysisPage', () => {
       container.querySelector('#analysis-board-board > svg path'),
     ).toHaveAttribute('stroke', '#5c9a42')
 
-    // Click annotated move button for g4 (ply 3: Büyük hata) -> bestMoveAfter d8->h4 green arrow + blunder square tint
+    // Click annotated move button for g4 (ply 3: Büyük hata) -> mover's bestMove d2->d4 green arrow + blunder square tint
     await user.click(screen.getByRole('button', { name: /g4/ }))
     expect(detail).toHaveTextContent('2. g4')
     expect(detail).toHaveTextContent('Büyük hata')
@@ -259,7 +259,7 @@ describe('AnalysisPage', () => {
     expect(evalBar).toHaveTextContent('-M1')
     const ply3Marker = container.querySelector('#analysis-board-board > svg marker')
     expect(ply3Marker).not.toBeNull()
-    expect(ply3Marker?.getAttribute('id')).toContain('d8-h4')
+    expect(ply3Marker?.getAttribute('id')).toContain('d2-d4')
     expect(
       container.querySelector('#analysis-board-board > svg path'),
     ).toHaveAttribute('stroke', '#5c9a42')
@@ -280,14 +280,16 @@ describe('AnalysisPage', () => {
     fireEvent.keyDown(textarea, { key: 'ArrowLeft' })
     expect(detail).toHaveTextContent('2. g4')
 
-    // ArrowRight on window steps to ply 4 (2... Qh4#, En iyi, checkmate 0-1, no arrow, green best tint)
+    // ArrowRight on window steps to ply 4 (2... Qh4#, En iyi, checkmate 0-1, mover's bestMove d8->h4 green arrow, green best tint)
     textarea.blur()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(detail).toHaveTextContent('2... Qh4#')
     expect(detail).toHaveTextContent('En iyi')
     expect(detail).not.toHaveTextContent('Daha iyisi:')
     expect(evalBar).toHaveTextContent('0-1')
-    expect(container.querySelector('svg marker')).toBeNull()
+    expect(
+      container.querySelector('#analysis-board-board > svg marker')?.getAttribute('id'),
+    ).toContain('d8-h4')
     const d8Inner = container.querySelector<HTMLElement>(
       '[data-square="d8"]',
     )?.lastElementChild as HTMLElement
@@ -304,7 +306,7 @@ describe('AnalysisPage', () => {
     expect(detail).toHaveTextContent('2. g4')
     expect(
       container.querySelector('#analysis-board-board > svg marker')?.getAttribute('id'),
-    ).toContain('d8-h4')
+    ).toContain('d2-d4')
   })
 
   it('switching analyzed game cancels previous run', async () => {
@@ -492,7 +494,7 @@ describe('AnalysisPage', () => {
     expect(detail).toHaveTextContent('1... e5')
   })
 
-  it('shows live bestMoveAfter arrow on fenAfter, tints move squares, and switches to bestMove arrow on fenBefore via Hamle öncesini göster', async () => {
+  it('shows mover bestMove arrow on fenAfter, tints move squares, and toggles fenBefore view via Hamle öncesini göster', async () => {
     const user = userEvent.setup()
     const chess = new Chess()
     const startFen = chess.fen()
@@ -535,13 +537,13 @@ describe('AnalysisPage', () => {
     const evalBar = screen.getByRole('region', { name: 'Değerlendirme çubuğu' })
     const detail = screen.getByTestId('analysis-detail')
 
-    // Ply 1 (1. e3): fenAfter shows bestMoveAfter (e7->e5) green arrow and tinted move squares
+    // Ply 1 (1. e3): fenAfter shows mover's bestMove (e2->e4) green arrow and tinted move squares
     expect(detail).toHaveTextContent('1. e3')
     expect(detail).toHaveTextContent('Daha iyisi: e4')
     expect(evalBar).toHaveTextContent('-0.6')
     const fenAfterMarker = container.querySelector('#analysis-board-board > svg marker')
     expect(fenAfterMarker).not.toBeNull()
-    expect(fenAfterMarker?.getAttribute('id')).toContain('e7-e5')
+    expect(fenAfterMarker?.getAttribute('id')).toContain('e2-e4')
     expect(
       container.querySelector('#analysis-board-board > svg path'),
     ).toHaveAttribute('stroke', '#5c9a42')
@@ -599,7 +601,7 @@ describe('AnalysisPage', () => {
     expect(evalBar).toHaveTextContent('-0.6')
     expect(
       container.querySelector('#analysis-board-board > svg marker')?.getAttribute('id'),
-    ).toContain('e7-e5')
+    ).toContain('e2-e4')
   })
 
   it('shows on-board square badge for analyzed plies, hides it on ply 0 and when viewing fenBefore', async () => {

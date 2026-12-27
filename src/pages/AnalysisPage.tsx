@@ -356,11 +356,9 @@ export function AnalysisPage({
   )
 
   const currentArrows = useMemo<BoardArrow[] | undefined>(() => {
-    const arrowMove = showBefore
-      ? selectedAnalyzedPly?.bestMove
-      : selectedAnalyzedPly
-        ? selectedAnalyzedPly.bestMoveAfter
-        : currentAnalysis?.startBestMove
+    const arrowMove = selectedAnalyzedPly
+      ? selectedAnalyzedPly.bestMove
+      : currentAnalysis?.startBestMove
     if (!arrowMove) {
       return undefined
     }
@@ -371,7 +369,7 @@ export function AnalysisPage({
         color: BEST_MOVE_ARROW_COLOR,
       },
     ]
-  }, [currentAnalysis, selectedAnalyzedPly, showBefore])
+  }, [currentAnalysis, selectedAnalyzedPly])
 
   const currentSquareBadge = useMemo<SquareBadge | null>(() => {
     if (!selectedAnalyzedPly || showBefore) {

@@ -364,6 +364,10 @@ describe('PuzzlePage', () => {
       replyDelayMs: 400,
     })
 
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
+
     expect(screen.getByText('Seri: 2')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Çözümü göster' }))
@@ -397,12 +401,35 @@ describe('PuzzlePage', () => {
     expect(screen.queryByText('Çözüm gösterildi.')).toBeNull()
   })
 
-  it('blocks board input during 400ms opponent reply delay until timer fires', () => {
+  it('animates setup move before enabling input and blocks board input during 400ms opponent reply delay', () => {
     vi.useFakeTimers()
     const { container } = renderPuzzlePage({
       puzzles: [BLACK_MATE_IN_2],
       replyDelayMs: 400,
     })
+
+    // Before setup timer finishes (260ms), puzzle starts at pre-setup FEN (moves[0] f6->g7 not yet applied) and controls are disabled
+    expect(screen.getByRole('button', { name: 'İpucu' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Çözümü göster' }),
+    ).toBeDisabled()
+    expect(
+      getSquare(container, 'f6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).not.toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
+
+    // Setup move f6->g7 has now landed and controls are enabled
+    expect(screen.getByRole('button', { name: 'İpucu' })).toBeEnabled()
+    expect(
+      getSquare(container, 'f6').querySelector(
+        '[aria-roledescription="draggable"]',
+      ),
+    ).toBeNull()
 
     fireEvent.click(getSquare(container, 'c7'))
     fireEvent.click(getSquare(container, 'c1'))
@@ -457,6 +484,9 @@ describe('PuzzlePage', () => {
       puzzles: [BLACK_MATE_IN_2, WHITE_MATE_IN_1],
       replyDelayMs: 400,
     })
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
     fireEvent.click(getSquare(first.container, 'c7'))
     fireEvent.click(getSquare(first.container, 'c1'))
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
@@ -482,6 +512,9 @@ describe('PuzzlePage', () => {
     const second = renderPuzzlePage({
       puzzles: [BLACK_MATE_IN_2, FORK_PUZZLE],
       replyDelayMs: 400,
+    })
+    act(() => {
+      vi.advanceTimersByTime(260)
     })
     fireEvent.click(getSquare(second.container, 'c7'))
     fireEvent.click(getSquare(second.container, 'c1'))
@@ -514,6 +547,9 @@ describe('PuzzlePage', () => {
         puzzles: [BLACK_MATE_IN_2],
         replyDelayMs: 400,
       })
+      act(() => {
+        vi.advanceTimersByTime(260)
+      })
       fireEvent.click(getSquare(third.container, 'c7'))
       fireEvent.click(getSquare(third.container, 'c1'))
       third.unmount()
@@ -534,6 +570,9 @@ describe('PuzzlePage', () => {
     const { container } = renderPuzzlePage({
       puzzles: [BLACK_MATE_IN_2],
       replyDelayMs: 400,
+    })
+    act(() => {
+      vi.advanceTimersByTime(260)
     })
 
     // Trigger stale wrong-move feedback first
@@ -591,6 +630,10 @@ describe('PuzzlePage', () => {
       replyDelayMs: 400,
     })
 
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
+
     // Initially no badge
     expect(screen.queryByTestId('square-badge')).toBeNull()
 
@@ -644,9 +687,12 @@ describe('PuzzlePage', () => {
         ?.style.background,
     ).toBe(badgeToneSquareTint('best'))
 
-    // Next puzzle clears the badge
+    // Next puzzle clears the badge and animates its setup move
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki bulmaca' }))
     expect(screen.queryByTestId('square-badge')).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(260)
+    })
 
     // Wrong move on next puzzle, then 'Çözümü göster' clears the badge
     fireEvent.click(getSquare(container, 'b1'))

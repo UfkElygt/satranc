@@ -106,6 +106,8 @@ export function PuzzlePage({
   const [theme, setTheme] = useState<string>('all')
   const themeRef = useRef<string>('all')
 
+  const setupDelayMs = replyDelayMs > 0 ? Math.min(replyDelayMs, 260) : 0
+
   const [session, setSession] = useState<PuzzleSession | null>(() => {
     if (!puzzlesProp) return null
     const picked = pickPuzzle({
@@ -118,6 +120,9 @@ export function PuzzlePage({
     return picked ? startSession(picked) : null
   })
 
+  const [setupPending, setSetupPending] = useState<boolean>(
+    () => Boolean(puzzlesProp && setupDelayMs > 0),
+  )
   const [feedback, setFeedback] = useState<FeedbackState>('idle')
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0)
   const [usedHint, setUsedHint] = useState<boolean>(false)
@@ -179,6 +184,11 @@ export function PuzzlePage({
 
   useEffect(() => {
     mountedRef.current = true
+    if (puzzlesProp && setupDelayMs > 0) {
+      scheduleTimer(() => {
+        setSetupPending(false)
+      }, setupDelayMs)
+    }
     return () => {
       mountedRef.current = false
       refutationReqIdRef.current += 1
@@ -187,7 +197,7 @@ export function PuzzlePage({
       ownedEngineRef.current?.terminate()
       ownedEngineRef.current = null
     }
-  }, [clearTimers])
+  }, [clearTimers, puzzlesProp, scheduleTimer, setupDelayMs])
 
   const beginPuzzle = useCallback(
     (
@@ -209,7 +219,8 @@ export function PuzzlePage({
         excludeIds,
         random,
       })
-      setSession(picked ? startSession(picked) : null)
+      const nextSession = picked ? startSession(picked) : null
+      setSession(nextSession)
       setFeedback('idle')
       setHintLevel(0)
       setUsedHint(false)
@@ -219,8 +230,16 @@ export function PuzzlePage({
       setLastDelta(null)
       setMoveBadge(null)
       outcomeAppliedRef.current = false
+      if (nextSession && setupDelayMs > 0) {
+        setSetupPending(true)
+        scheduleTimer(() => {
+          setSetupPending(false)
+        }, setupDelayMs)
+      } else {
+        setSetupPending(false)
+      }
     },
-    [cancelRefutation, clearTimers, random],
+    [cancelRefutation, clearTimers, random, scheduleTimer, setupDelayMs],
   )
 
   useEffect(() => {
@@ -288,6 +307,7 @@ export function PuzzlePage({
   const canInteract =
     Boolean(session) &&
     !ended &&
+    !setupPending &&
     !replyPending &&
     !showingSolution &&
     session?.status === 'playing'
@@ -690,7 +710,9 @@ export function PuzzlePage({
             wrongAttempt
               ? wrongAttempt.fenAfterWrong
               : session
-                ? session.fen
+                ? setupPending
+                  ? session.puzzle.fen
+                  : session.fen
                 : DEFAULT_POSITION
           }
           orientation={session?.playerColor === 'b' ? 'black' : 'white'}
@@ -699,7 +721,7 @@ export function PuzzlePage({
           lastMove={
             wrongAttempt
               ? wrongAttempt.played
-              : session
+              : session && !setupPending
                 ? session.lastMove
                 : null
           }
